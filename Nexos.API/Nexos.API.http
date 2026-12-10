@@ -63,6 +63,12 @@ Accept: application/json
 
 ###
 
+GET {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/members
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
 POST {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/invite
 Authorization: Bearer {{accessToken}}
 

@@ -20,7 +20,8 @@ const pageTitles = {
     "recurring-expenses": "Despesas recorrentes",
     projection: "Projeção financeira",
     events: "Agenda",
-    groups: "Gerenciar grupo"
+    groups: "Gerenciar grupo",
+    members: "Membros"
 };
 
 const recurrenceLabels = {
@@ -58,6 +59,7 @@ byId("group-create-form").addEventListener("submit", handleGroupCreate);
 byId("group-join-form").addEventListener("submit", handleGroupJoin);
 byId("financial-settings-form").addEventListener("submit", handleFinancialSettings);
 byId("projection-refresh").addEventListener("click", () => refreshActivePage());
+byId("members-refresh").addEventListener("click", () => refreshActivePage());
 byId("invite-button").addEventListener("click", handleInvitationCreate);
 byId("expense-cancel").addEventListener("click", resetExpenseForm);
 byId("income-cancel").addEventListener("click", resetIncomeForm);
@@ -250,7 +252,7 @@ async function navigateTo(page) {
 
     state.activePage = page;
     byId("active-page-title").textContent = pageTitles[page];
-    document.querySelectorAll("[data-page]").forEach(section => {
+    document.querySelectorAll("main section[data-page]").forEach(section => {
         section.hidden = section.dataset.page !== page;
     });
     document.querySelectorAll(".sidebar-nav [data-page]").forEach(button => {
@@ -281,7 +283,8 @@ async function refreshActivePage() {
             "recurring-expenses": loadRecurringExpensesPage,
             projection: loadProjectionPage,
             events: loadEventsPage,
-            groups: loadGroupManagementPage
+            groups: loadGroupManagementPage,
+            members: loadGroupMembersPage
         };
         await loaders[state.activePage]();
         setStatus(appStatus, "");
@@ -881,6 +884,49 @@ async function loadGroupManagementPage() {
     byId("invite-button").hidden = group.memberRole !== "Administrator";
 }
 
+async function loadGroupMembersPage() {
+    const [group, members] = await Promise.all([
+        api.groups.get(state.selectedGroupId),
+        api.groups.members(state.selectedGroupId)
+    ]);
+    byId("members-group-name").textContent = group.name;
+    byId("members-summary").textContent =
+        `${members.length} ${members.length === 1 ? "integrante" : "integrantes"} no grupo.`;
+
+    const list = byId("group-members-list");
+    list.replaceChildren();
+    if (members.length === 0) {
+        const emptyState = document.createElement("p");
+        emptyState.className = "empty-state mb-0";
+        emptyState.textContent = "Este grupo ainda não tem integrantes.";
+        list.append(emptyState);
+        return;
+    }
+
+    for (const member of members) {
+        const item = document.createElement("article");
+        item.className = "member-card";
+
+        const avatar = document.createElement("span");
+        avatar.className = "member-avatar";
+        avatar.setAttribute("aria-hidden", "true");
+        avatar.textContent = member.name.trim().slice(0, 1).toLocaleUpperCase("pt-BR") || "?";
+
+        const name = document.createElement("span");
+        name.className = "member-name";
+        name.textContent = member.name;
+
+        const role = document.createElement("span");
+        role.className = member.role === "Administrator"
+            ? "badge text-bg-primary"
+            : "badge text-bg-secondary";
+        role.textContent = formatRole(member.role);
+
+        item.append(avatar, name, role);
+        list.append(item);
+    }
+}
+
 async function handleGroupCreate(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -1147,6 +1193,9 @@ function clearPageData() {
     byId("dashboard-disclaimer")?.remove();
     byId("group-details").textContent = "Carregando grupo...";
     byId("invitation-result").hidden = true;
+    byId("members-group-name").textContent = "Veja quem compartilha este grupo.";
+    byId("members-summary").textContent = "";
+    byId("group-members-list").replaceChildren();
     document.querySelectorAll("[data-page]").forEach(section => {
         section.querySelectorAll("tbody").forEach(body => body.replaceChildren());
     });

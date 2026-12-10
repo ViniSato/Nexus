@@ -63,6 +63,10 @@ public sealed class GroupEndpointTests(NexosApiFactory factory)
             HttpMethod.Post,
             $"/api/groups/{group.Id}/invite",
             outsider.Token);
+        HttpResponseMessage membersResponse = await SendAsync(
+            HttpMethod.Get,
+            $"/api/groups/{group.Id}/members",
+            outsider.Token);
         HttpResponseMessage listResponse = await SendAsync(
             HttpMethod.Get,
             "/api/groups",
@@ -70,10 +74,52 @@ public sealed class GroupEndpointTests(NexosApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NotFound, detailsResponse.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, inviteResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, membersResponse.StatusCode);
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
         GroupResponse[]? groups = await listResponse.Content.ReadFromJsonAsync<GroupResponse[]>(JsonOptions);
         Assert.NotNull(groups);
         Assert.DoesNotContain(groups, listedGroup => listedGroup.Id == group.Id);
+    }
+
+    [Fact]
+    public async Task GroupMembers_AreVisibleToMembersWithTheirNamesAndRoles()
+    {
+        TestUser administrator = await RegisterAndLoginAsync("Ana");
+        GroupResponse group = await CreateGroupAsync(administrator);
+        GroupInvitationResponse invitation =
+            await CreateInvitationAsync(group.Id, administrator.Token);
+        TestUser member = await RegisterAndLoginAsync("Bia");
+
+        HttpResponseMessage joinResponse = await SendAsync(
+            HttpMethod.Post,
+            "/api/groups/join",
+            member.Token,
+            new JoinGroupRequest { Code = invitation.Code });
+        Assert.Equal(HttpStatusCode.OK, joinResponse.StatusCode);
+
+        HttpResponseMessage membersResponse = await SendAsync(
+            HttpMethod.Get,
+            $"/api/groups/{group.Id}/members",
+            member.Token);
+
+        Assert.True(
+            membersResponse.StatusCode == HttpStatusCode.OK,
+            await membersResponse.Content.ReadAsStringAsync());
+        GroupMemberResponse[]? members =
+            await membersResponse.Content.ReadFromJsonAsync<GroupMemberResponse[]>(JsonOptions);
+        Assert.NotNull(members);
+        Assert.Collection(
+            members,
+            first =>
+            {
+                Assert.Equal("Ana", first.Name);
+                Assert.Equal(GroupMemberRole.Administrator, first.Role);
+            },
+            second =>
+            {
+                Assert.Equal("Bia", second.Name);
+                Assert.Equal(GroupMemberRole.Member, second.Role);
+            });
     }
 
     [Fact]
@@ -137,18 +183,21 @@ public sealed class GroupEndpointTests(NexosApiFactory factory)
         HttpResponseMessage response = await _client.PostAsJsonAsync(
             "/api/groups",
             new CreateGroupRequest { Name = "Casa", InitialBalance = 0 });
+        HttpResponseMessage membersResponse = await _client.GetAsync(
+            $"/api/groups/{Guid.NewGuid()}/members");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, membersResponse.StatusCode);
     }
 
-    private async Task<TestUser> RegisterAndLoginAsync()
+    private async Task<TestUser> RegisterAndLoginAsync(string name = "Member Example")
     {
         string email = $"user-{Guid.NewGuid():N}@example.com";
         HttpResponseMessage registerResponse = await _client.PostAsJsonAsync(
             "/api/auth/register",
             new RegisterRequest
             {
-                Name = "Member Example",
+                Name = name,
                 Email = email,
                 Password = "Nexos!Pass123"
             });
@@ -161,7 +210,7 @@ public sealed class GroupEndpointTests(NexosApiFactory factory)
 
         LoginResponse? login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
         Assert.NotNull(login);
-        return new TestUser(email, login.AccessToken);
+        return new TestUser(email, login.AccessToken, name);
     }
 
     private async Task<GroupResponse> CreateGroupAsync(TestUser user)
@@ -215,5 +264,5 @@ public sealed class GroupEndpointTests(NexosApiFactory factory)
         return await _client.SendAsync(request);
     }
 
-    private sealed record TestUser(string Email, string Token);
+    private sealed record TestUser(string Email, string Token, string Name);
 }

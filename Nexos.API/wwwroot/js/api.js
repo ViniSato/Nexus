@@ -126,6 +126,9 @@ export const api = {
         get(groupId) {
             return request(`/api/groups/${segment(groupId)}`);
         },
+        members(groupId) {
+            return request(`/api/groups/${segment(groupId)}/members`);
+        },
         create(requestBody) {
             return request("/api/groups", { method: "POST", body: requestBody });
         },

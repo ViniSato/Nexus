@@ -144,6 +144,11 @@ body {
     color: #fff;
 }
 
+.sidebar-nav button:focus-visible {
+    outline: 2px solid #8bd1c4;
+    outline-offset: 2px;
+}
+
 .sidebar-footer {
     margin-top: auto;
     padding-top: 1rem;
@@ -249,6 +254,41 @@ body {
     margin-top: 0.35rem;
     color: var(--nexos-muted);
     font-size: 0.78rem;
+}
+
+.member-list {
+    display: grid;
+    gap: 0.65rem;
+}
+
+.member-card {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--nexos-border);
+    border-radius: 0.8rem;
+    background: #fff;
+}
+
+.member-avatar {
+    display: grid;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--nexos-accent);
+    color: var(--nexos-primary-dark);
+    font-weight: 750;
+}
+
+.member-name {
+    min-width: 0;
+    margin-right: auto;
+    overflow-wrap: anywhere;
+    font-weight: 650;
 }
 
 .btn-primary {

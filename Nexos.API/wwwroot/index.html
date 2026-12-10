@@ -98,6 +98,7 @@
                 <button type="button" data-page="recurring-expenses">Despesas recorrentes</button>
                 <button type="button" data-page="projection">Projeção financeira</button>
                 <button type="button" data-page="events">Agenda</button>
+                <button type="button" data-page="members">Membros</button>
                 <button type="button" data-page="groups">Gerenciar grupo</button>
             </nav>
             <div class="sidebar-footer">
@@ -140,6 +141,8 @@
                             <article class="metric-card">
                                 <p class="metric-label">Membros</p>
                                 <p class="metric-value" id="dashboard-members">-</p>
+                                <button class="btn btn-link btn-sm p-0" type="button"
+                                        data-open-page="members">Ver membros</button>
                             </article>
                         </div>
                         <div class="col-6 col-xl">
@@ -436,6 +439,27 @@
                             </section>
                         </div>
                     </div>
+                </section>
+
+                <section data-page="members" hidden>
+                    <div class="page-heading">
+                        <div>
+                            <h1>Membros do grupo</h1>
+                            <p id="members-group-name">Veja quem compartilha este grupo.</p>
+                        </div>
+                    </div>
+                    <section class="surface">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                            <div>
+                                <h2 class="h5 mb-1">Integrantes</h2>
+                                <p id="members-summary" class="text-body-secondary mb-0"></p>
+                            </div>
+                            <button class="btn btn-outline-primary" id="members-refresh" type="button">
+                                Atualizar lista
+                            </button>
+                        </div>
+                        <div id="group-members-list" class="member-list" aria-live="polite"></div>
+                    </section>
                 </section>
 
                 <section data-page="groups" hidden>

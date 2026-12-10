@@ -73,6 +73,36 @@ public sealed class GroupService(NexosDbContext dbContext) : IGroupService
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<GroupMemberResponse>?> GetMembersForUserAsync(
+        Guid userId,
+        Guid groupId,
+        CancellationToken cancellationToken)
+    {
+        bool isGroupMember = await dbContext.GroupMembers
+            .AsNoTracking()
+            .AnyAsync(
+                member => member.UserId == userId && member.GroupId == groupId,
+                cancellationToken);
+
+        if (!isGroupMember)
+        {
+            return null;
+        }
+
+        return await dbContext.GroupMembers
+            .AsNoTracking()
+            .Where(member => member.GroupId == groupId)
+            .Join(
+                dbContext.Users.AsNoTracking(),
+                member => member.UserId,
+                user => user.Id,
+                (member, user) => new { user.Name, member.Role })
+            .OrderBy(member => member.Name)
+            .ThenBy(member => member.Role)
+            .Select(member => new GroupMemberResponse(member.Name, member.Role))
+            .ToArrayAsync(cancellationToken);
+    }
+
     public async Task<GroupOperationResult<GroupInvitationResponse>> CreateInvitationAsync(
         Guid userId,
         Guid groupId,

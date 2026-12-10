@@ -16,6 +16,11 @@ public interface IGroupService
         Guid groupId,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<GroupMemberResponse>?> GetMembersForUserAsync(
+        Guid userId,
+        Guid groupId,
+        CancellationToken cancellationToken);
+
     Task<GroupOperationResult<GroupInvitationResponse>> CreateInvitationAsync(
         Guid userId,
         Guid groupId,

@@ -59,6 +59,24 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
         return group is null ? NotFound() : Ok(group);
     }
 
+    [HttpGet("{groupId:guid}/members")]
+    [ProducesResponseType(typeof(IReadOnlyList<GroupMemberResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetMembers(
+        Guid groupId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out Guid userId))
+        {
+            return Unauthorized();
+        }
+
+        IReadOnlyList<GroupMemberResponse>? members =
+            await groupService.GetMembersForUserAsync(userId, groupId, cancellationToken);
+
+        return members is null ? NotFound() : Ok(members);
+    }
+
     [HttpPost("{groupId:guid}/invite")]
     [ProducesResponseType(typeof(GroupInvitationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
