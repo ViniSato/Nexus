@@ -1,0 +1,320 @@
+@Nexos.API_HostAddress = http://localhost:5145
+@accessToken = replace-with-token-from-login
+@groupId = replace-with-group-id
+@inviteCode = replace-with-code-from-invite
+@expenseId = replace-with-expense-id
+@responsibleUserId = replace-with-user-id
+@eventId = replace-with-event-id
+@incomeId = replace-with-income-id
+@recurringExpenseId = replace-with-recurring-expense-id
+
+GET {{Nexos.API_HostAddress}}/api/health
+Accept: application/json
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Alex",
+  "email": "alex@example.com",
+  "password": "Nexos!Pass123"
+}
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "alex@example.com",
+  "password": "Nexos!Pass123"
+}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/auth/me
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/groups
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Casa",
+  "initialBalance": 0
+}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/groups
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/groups/{{groupId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/invite
+Authorization: Bearer {{accessToken}}
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/groups/join
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "{{inviteCode}}"
+}
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/expenses
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Compras do mês",
+  "amount": 125.50,
+  "category": "Mercado",
+  "date": "2026-12-10",
+  "responsibleUserId": "{{responsibleUserId}}",
+  "groupId": "{{groupId}}",
+  "paidDate": "2026-12-10",
+  "recurringExpenseId": "{{recurringExpenseId}}"
+}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/expenses
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/expenses/{{expenseId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PUT {{Nexos.API_HostAddress}}/api/expenses/{{expenseId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Compras do mês atualizadas",
+  "amount": 130.00,
+  "category": "Mercado",
+  "date": "2026-12-10",
+  "responsibleUserId": "{{responsibleUserId}}",
+  "paidDate": "2026-12-10",
+  "recurringExpenseId": "{{recurringExpenseId}}"
+}
+
+###
+
+DELETE {{Nexos.API_HostAddress}}/api/expenses/{{expenseId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/expenses/summary/{{groupId}}?fromDate=2026-12-01&toDate=2026-12-31
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/events
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Consulta",
+  "description": "Consulta medica",
+  "startsAt": "2026-12-11T09:00:00Z",
+  "endsAt": "2026-12-11T10:00:00Z",
+  "groupId": "{{groupId}}"
+}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/events
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/events/{{eventId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PUT {{Nexos.API_HostAddress}}/api/events/{{eventId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Consulta atualizada",
+  "description": "Levar exames",
+  "startsAt": "2026-12-11T09:30:00Z",
+  "endsAt": "2026-12-11T10:30:00Z"
+}
+
+###
+
+DELETE {{Nexos.API_HostAddress}}/api/events/{{eventId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/events/upcoming/{{groupId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/incomes
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Salario",
+  "amount": 5000.00,
+  "expectedDate": "2026-12-10",
+  "recurrencePeriod": "Monthly",
+  "groupId": "{{groupId}}"
+}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/incomes
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PUT {{Nexos.API_HostAddress}}/api/incomes/{{incomeId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Salario atualizado",
+  "amount": 5100.00,
+  "expectedDate": "2026-12-10",
+  "recurrencePeriod": "Monthly"
+}
+
+###
+
+DELETE {{Nexos.API_HostAddress}}/api/incomes/{{incomeId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/incomes/{{incomeId}}/realizations
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "occurrenceDate": "2026-12-10",
+  "receivedDate": "2026-12-10",
+  "amount": 5000.00
+}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/incomes/{{incomeId}}/realizations
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+POST {{Nexos.API_HostAddress}}/api/recurring-expenses
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Aluguel",
+  "amount": 1500.00,
+  "category": "Moradia",
+  "dueDay": 10,
+  "startDate": "2026-12-10",
+  "recurrencePeriod": "Monthly",
+  "isActive": true,
+  "groupId": "{{groupId}}"
+}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/recurring-expenses
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PUT {{Nexos.API_HostAddress}}/api/recurring-expenses/{{recurringExpenseId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Aluguel atualizado",
+  "amount": 1550.00,
+  "category": "Moradia",
+  "dueDay": 10,
+  "startDate": "2026-12-10",
+  "recurrencePeriod": "Monthly",
+  "isActive": true
+}
+
+###
+
+DELETE {{Nexos.API_HostAddress}}/api/recurring-expenses/{{recurringExpenseId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+PUT {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/financial-settings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "initialBalance": 1250.00,
+  "initialBalanceDate": "2026-12-10"
+}
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/financial-projection/{{groupId}}?months=6
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/dashboard/{{groupId}}?months=6
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/dashboard/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{Nexos.API_HostAddress}}/api/dashboard/{{groupId}}?months=4
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###

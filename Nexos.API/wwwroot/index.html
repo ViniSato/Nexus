@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Organização financeira e rotina compartilhada com Nexos.">
+    <meta name="theme-color" content="#132d35">
+    <title>Nexos | Organização compartilhada</title>
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+        crossorigin="anonymous">
+    <link rel="stylesheet" href="/css/app.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+    <main id="auth-shell" class="auth-shell container py-5">
+        <div class="auth-brand">
+            <span class="brand-mark" aria-hidden="true">N</span>
+            <div>
+                <p class="brand-name">Nexos</p>
+                <p class="mb-0 text-body-secondary">Planejamento compartilhado</p>
+            </div>
+        </div>
+
+        <section class="auth-card" aria-label="Acesso ao Nexos">
+            <div class="auth-tabs" role="tablist" aria-label="Acesso">
+                <button id="login-tab" type="button" role="tab" aria-selected="true">
+                    Entrar
+                </button>
+                <button id="register-tab" type="button" role="tab" aria-selected="false">
+                    Criar conta
+                </button>
+            </div>
+
+            <section id="login-view" aria-labelledby="login-heading">
+                <h1 class="h3 mb-2" id="login-heading">Bem-vindo de volta</h1>
+                <p class="text-body-secondary mb-4">Acesse o espaço compartilhado do seu grupo.</p>
+                <form id="login-form" class="vstack gap-3">
+                    <div>
+                        <label class="form-label" for="login-email">E-mail</label>
+                        <input class="form-control" id="login-email" name="email"
+                               type="email" autocomplete="email" maxlength="256" required>
+                    </div>
+                    <div>
+                        <label class="form-label" for="login-password">Senha</label>
+                        <input class="form-control" id="login-password" name="password"
+                               type="password" autocomplete="current-password" maxlength="128" required>
+                    </div>
+                    <button class="btn btn-primary btn-lg" id="login-button" type="submit">
+                        Entrar
+                    </button>
+                </form>
+            </section>
+
+            <section id="register-view" aria-labelledby="register-heading" hidden>
+                <h1 class="h3 mb-2" id="register-heading">Crie sua conta</h1>
+                <p class="text-body-secondary mb-4">Organize planos e decisões em conjunto.</p>
+                <form id="register-form" class="vstack gap-3">
+                    <div>
+                        <label class="form-label" for="register-name">Nome</label>
+                        <input class="form-control" id="register-name" name="name"
+                               autocomplete="name" maxlength="100" required>
+                    </div>
+                    <div>
+                        <label class="form-label" for="register-email">E-mail</label>
+                        <input class="form-control" id="register-email" name="email"
+                               type="email" autocomplete="email" maxlength="256" required>
+                    </div>
+                    <div>
+                        <label class="form-label" for="register-password">Senha</label>
+                        <input class="form-control" id="register-password" name="password"
+                               type="password" autocomplete="new-password" minlength="8"
+                               maxlength="128" required>
+                        <div class="form-text">Use ao menos 8 caracteres.</div>
+                    </div>
+                    <button class="btn btn-primary btn-lg" id="register-button" type="submit">
+                        Criar conta
+                    </button>
+                </form>
+            </section>
+            <div id="auth-status" class="mt-3" role="status" aria-live="polite"></div>
+        </section>
+    </main>
+
+    <div id="app-shell" class="app-shell" hidden>
+        <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
+            <div class="sidebar-brand">
+                <span class="brand-mark" aria-hidden="true">N</span>
+                <p class="brand-name">Nexos</p>
+            </div>
+            <nav class="sidebar-nav">
+                <button type="button" data-page="dashboard" aria-current="page">Dashboard</button>
+                <button type="button" data-page="expenses">Despesas</button>
+                <button type="button" data-page="incomes">Receitas</button>
+                <button type="button" data-page="recurring-expenses">Despesas recorrentes</button>
+                <button type="button" data-page="projection">Projeção financeira</button>
+                <button type="button" data-page="events">Agenda</button>
+                <button type="button" data-page="groups">Gerenciar grupo</button>
+            </nav>
+            <div class="sidebar-footer">
+                <button class="btn btn-link text-start w-100" id="logout-button" type="button">
+                    Sair da conta
+                </button>
+            </div>
+        </aside>
+
+        <div class="app-main">
+            <header class="topbar">
+                <div class="d-flex align-items-center gap-3">
+                    <button class="btn btn-outline-secondary mobile-menu-button" id="menu-button"
+                            type="button" aria-label="Abrir menu" aria-expanded="false">
+                        Menu
+                    </button>
+                    <div>
+                        <p class="topbar-title" id="active-page-title">Dashboard</p>
+                        <span class="topbar-user" id="signed-in-user"></span>
+                    </div>
+                </div>
+                <div class="group-switcher">
+                    <label class="visually-hidden" for="active-group">Grupo ativo</label>
+                    <select class="form-select" id="active-group" aria-label="Grupo ativo"></select>
+                </div>
+            </header>
+
+            <main class="content">
+                <div id="app-status" class="page-status mb-3" role="status" aria-live="polite"></div>
+
+                <section data-page="dashboard">
+                    <div class="page-heading">
+                        <div>
+                            <h1>Visão geral</h1>
+                            <p id="dashboard-group-name">Acompanhe o planejamento do seu grupo.</p>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-6 col-xl">
+                            <article class="metric-card">
+                                <p class="metric-label">Membros</p>
+                                <p class="metric-value" id="dashboard-members">-</p>
+                            </article>
+                        </div>
+                        <div class="col-6 col-xl">
+                            <article class="metric-card">
+                                <p class="metric-label">Despesas do mês</p>
+                                <p class="metric-value" id="dashboard-expenses">-</p>
+                            </article>
+                        </div>
+                        <div class="col-6 col-xl">
+                            <article class="metric-card">
+                                <p class="metric-label">Receitas previstas</p>
+                                <p class="metric-value" id="dashboard-income">-</p>
+                            </article>
+                        </div>
+                        <div class="col-6 col-xl">
+                            <article class="metric-card">
+                                <p class="metric-label">Saldo configurado</p>
+                                <p class="metric-value" id="dashboard-configured">-</p>
+                                <small class="metric-note" id="dashboard-balance-date"></small>
+                            </article>
+                        </div>
+                        <div class="col-12 col-xl">
+                            <article class="metric-card">
+                                <p class="metric-label">Saldo projetado</p>
+                                <p class="metric-value" id="dashboard-projected">-</p>
+                            </article>
+                        </div>
+                    </div>
+                    <div class="row g-4 mb-4">
+                        <div class="col-xl-7">
+                            <section class="surface h-100">
+                                <h2 class="h5 mb-3">Receitas e despesas</h2>
+                                <div class="chart-frame">
+                                    <canvas id="dashboard-cashflow-chart"
+                                            aria-label="Gráfico mensal de receitas e despesas"
+                                            role="img"></canvas>
+                                </div>
+                            </section>
+                        </div>
+                        <div class="col-xl-5">
+                            <section class="surface h-100">
+                                <h2 class="h5 mb-3">Evolução do saldo projetado</h2>
+                                <div class="chart-frame">
+                                    <canvas id="dashboard-balance-chart"
+                                            aria-label="Gráfico da evolução do saldo projetado"
+                                            role="img"></canvas>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                    <div class="row g-4 mb-4">
+                        <div class="col-xl-6">
+                            <section class="surface h-100">
+                                <h2 class="h5 mb-3">Despesas por categoria</h2>
+                                <div class="chart-frame">
+                                    <canvas id="dashboard-category-chart"
+                                            aria-label="Gráfico de despesas por categoria"
+                                            role="img"></canvas>
+                                </div>
+                            </section>
+                        </div>
+                        <div class="col-xl-6">
+                            <section class="surface h-100">
+                                <h2 class="h5 mb-3">Próximos compromissos</h2>
+                                <div id="dashboard-upcoming" class="vstack gap-2"></div>
+                            </section>
+                        </div>
+                    </div>
+                    <section class="surface">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <h2 class="h5 mb-0">Despesas recentes</h2>
+                            <button class="btn btn-sm btn-outline-primary" type="button"
+                                    data-open-page="expenses">Ver despesas</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Data</th><th>Descrição</th><th>Categoria</th>
+                                        <th class="text-end">Valor</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dashboard-recent-expenses"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </section>
+
+                <section data-page="expenses" hidden>
+                    <div class="page-heading">
+                        <div><h1>Despesas</h1><p>Registre e acompanhe os lançamentos do grupo.</p></div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-xl-4">
+                            <section class="surface">
+                                <h2 class="h5 mb-3" id="expense-form-title">Nova despesa</h2>
+                                <form id="expense-form" class="vstack gap-3">
+                                    <div><label class="form-label" for="expense-description">Descrição</label>
+                                        <input class="form-control" id="expense-description" maxlength="500" required></div>
+                                    <div><label class="form-label" for="expense-amount">Valor</label>
+                                        <input class="form-control" id="expense-amount" type="number" min="0.01" step="0.01" required></div>
+                                    <div><label class="form-label" for="expense-category">Categoria</label>
+                                        <input class="form-control" id="expense-category" maxlength="100" required></div>
+                                    <div><label class="form-label" for="expense-date">Data da despesa</label>
+                                        <input class="form-control" id="expense-date" type="date" required></div>
+                                    <div><label class="form-label" for="expense-paid-date">Data do pagamento</label>
+                                        <input class="form-control" id="expense-paid-date" type="date"></div>
+                                    <div><label class="form-label" for="expense-recurring">Recorrência vinculada</label>
+                                        <select class="form-select" id="expense-recurring">
+                                            <option value="">Nenhuma</option>
+                                        </select></div>
+                                    <button class="btn btn-primary" id="expense-submit" type="submit">Salvar despesa</button>
+                                    <button class="btn btn-outline-secondary" id="expense-cancel" type="button" hidden>Cancelar edição</button>
+                                </form>
+                            </section>
+                        </div>
+                        <div class="col-xl-8">
+                            <section class="surface">
+                                <div class="table-responsive">
+                                    <table class="table align-middle">
+                                        <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Situação</th><th></th></tr></thead>
+                                        <tbody id="expenses-rows"></tbody>
+                                    </table>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </section>
+
+                <section data-page="incomes" hidden>
+                    <div class="page-heading">
+                        <div><h1>Receitas</h1><p>Planeje entradas e registre recebimentos efetivos.</p></div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-xl-4">
+                            <section class="surface">
+                                <h2 class="h5 mb-3" id="income-form-title">Nova receita</h2>
+                                <form id="income-form" class="vstack gap-3">
+                                    <div><label class="form-label" for="income-description">Descrição</label>
+                                        <input class="form-control" id="income-description" maxlength="500" required></div>
+                                    <div><label class="form-label" for="income-amount">Valor previsto</label>
+                                        <input class="form-control" id="income-amount" type="number" min="0.01" step="0.01" required></div>
+                                    <div><label class="form-label" for="income-date">Data prevista</label>
+                                        <input class="form-control" id="income-date" type="date" required></div>
+                                    <div><label class="form-label" for="income-period">Recorrência</label>
+                                        <select class="form-select" id="income-period">
+                                            <option value="">Sem recorrência</option>
+                                            <option value="Monthly">Mensal</option>
+                                            <option value="Quarterly">Trimestral</option>
+                                            <option value="Yearly">Anual</option>
+                                        </select></div>
+                                    <button class="btn btn-primary" id="income-submit" type="submit">Salvar receita</button>
+                                    <button class="btn btn-outline-secondary" id="income-cancel" type="button" hidden>Cancelar edição</button>
+                                </form>
+                            </section>
+                        </div>
+                        <div class="col-xl-8">
+                            <section class="surface">
+                                <div class="table-responsive">
+                                    <table class="table align-middle">
+                                        <thead><tr><th>Data prevista</th><th>Descrição</th><th>Recorrência</th><th>Valor</th><th></th></tr></thead>
+                                        <tbody id="incomes-rows"></tbody>
+                                    </table>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </section>
+
+                <section data-page="recurring-expenses" hidden>
+                    <div class="page-heading">
+                        <div><h1>Despesas recorrentes</h1><p>Configure as despesas previstas e sua frequência.</p></div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-xl-4">
+                            <section class="surface">
+                                <h2 class="h5 mb-3" id="recurring-form-title">Nova recorrência</h2>
+                                <form id="recurring-form" class="vstack gap-3">
+                                    <div><label class="form-label" for="recurring-description">Descrição</label>
+                                        <input class="form-control" id="recurring-description" maxlength="500" required></div>
+                                    <div><label class="form-label" for="recurring-amount">Valor</label>
+                                        <input class="form-control" id="recurring-amount" type="number" min="0.01" step="0.01" required></div>
+                                    <div><label class="form-label" for="recurring-category">Categoria</label>
+                                        <input class="form-control" id="recurring-category" maxlength="100" required></div>
+                                    <div class="row g-2">
+                                        <div class="col-5"><label class="form-label" for="recurring-due-day">Dia de vencimento</label>
+                                            <input class="form-control" id="recurring-due-day" type="number" min="1" max="31" required></div>
+                                        <div class="col-7"><label class="form-label" for="recurring-start-date">Início</label>
+                                            <input class="form-control" id="recurring-start-date" type="date" required></div>
+                                    </div>
+                                    <div><label class="form-label" for="recurring-period">Frequência</label>
+                                        <select class="form-select" id="recurring-period" required>
+                                            <option value="Monthly">Mensal</option>
+                                            <option value="Quarterly">Trimestral</option>
+                                            <option value="Yearly">Anual</option>
+                                        </select></div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" id="recurring-active" type="checkbox" checked>
+                                        <label class="form-check-label" for="recurring-active">Ativa</label>
+                                    </div>
+                                    <button class="btn btn-primary" id="recurring-submit" type="submit">Salvar recorrência</button>
+                                    <button class="btn btn-outline-secondary" id="recurring-cancel" type="button" hidden>Cancelar edição</button>
+                                </form>
+                            </section>
+                        </div>
+                        <div class="col-xl-8">
+                            <section class="surface">
+                                <div class="table-responsive">
+                                    <table class="table align-middle">
+                                        <thead><tr><th>Descrição</th><th>Categoria</th><th>Vencimento</th><th>Frequência</th><th>Valor</th><th>Status</th><th></th></tr></thead>
+                                        <tbody id="recurring-rows"></tbody>
+                                    </table>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </section>
+
+                <section data-page="projection" hidden>
+                    <div class="page-heading">
+                        <div><h1>Projeção financeira</h1><p id="projection-disclaimer">Estimativa calculada no servidor com os dados do grupo.</p></div>
+                    </div>
+                    <section class="surface mb-4">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-sm-4 col-lg-3">
+                                <label class="form-label" for="projection-months">Horizonte</label>
+                                <select class="form-select" id="projection-months">
+                                    <option value="3">3 meses</option><option value="6" selected>6 meses</option><option value="12">12 meses</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-4 col-lg-3">
+                                <button class="btn btn-primary w-100" id="projection-refresh" type="button">Atualizar projeção</button>
+                            </div>
+                        </div>
+                    </section>
+                    <div class="row g-4 mb-4">
+                        <div class="col-xl-7">
+                            <section class="surface">
+                                <h2 class="h5 mb-3">Saldo mês a mês</h2>
+                                <div class="chart-frame chart-frame-wide">
+                                    <canvas id="projection-balance-chart" aria-label="Saldo projetado mês a mês" role="img"></canvas>
+                                </div>
+                            </section>
+                        </div>
+                        <div class="col-xl-5">
+                            <section class="surface">
+                                <h2 class="h5 mb-3">Receitas e despesas</h2>
+                                <div class="chart-frame chart-frame-wide">
+                                    <canvas id="projection-cashflow-chart" aria-label="Receitas e despesas previstas e realizadas" role="img"></canvas>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                    <section class="surface">
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead><tr><th>Mês</th><th>Saldo inicial</th><th>Receitas realizadas</th><th>Receitas previstas</th><th>Despesas realizadas</th><th>Despesas previstas</th><th>Saldo projetado</th></tr></thead>
+                                <tbody id="projection-rows"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </section>
+
+                <section data-page="events" hidden>
+                    <div class="page-heading">
+                        <div><h1>Agenda compartilhada</h1><p>Organize compromissos do grupo em um só lugar.</p></div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-xl-4">
+                            <section class="surface">
+                                <h2 class="h5 mb-3" id="event-form-title">Novo compromisso</h2>
+                                <form id="event-form" class="vstack gap-3">
+                                    <div><label class="form-label" for="event-title">Título</label>
+                                        <input class="form-control" id="event-title" maxlength="200" required></div>
+                                    <div><label class="form-label" for="event-description">Descrição</label>
+                                        <textarea class="form-control" id="event-description" rows="3" maxlength="2000"></textarea></div>
+                                    <div><label class="form-label" for="event-start">Início</label>
+                                        <input class="form-control" id="event-start" type="datetime-local" required></div>
+                                    <div><label class="form-label" for="event-end">Término</label>
+                                        <input class="form-control" id="event-end" type="datetime-local"></div>
+                                    <button class="btn btn-primary" id="event-submit" type="submit">Salvar compromisso</button>
+                                    <button class="btn btn-outline-secondary" id="event-cancel" type="button" hidden>Cancelar edição</button>
+                                </form>
+                            </section>
+                        </div>
+                        <div class="col-xl-8">
+                            <section class="surface">
+                                <div class="table-responsive">
+                                    <table class="table align-middle">
+                                        <thead><tr><th>Data e hora</th><th>Compromisso</th><th>Descrição</th><th></th></tr></thead>
+                                        <tbody id="events-rows"></tbody>
+                                    </table>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </section>
+
+                <section data-page="groups" hidden>
+                    <div class="page-heading">
+                        <div><h1>Gerenciar grupo</h1><p>Crie um grupo, convide pessoas ou atualize o saldo de referência.</p></div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-xl-6">
+                            <section class="surface mb-4">
+                                <h2 class="h5 mb-3">Grupo selecionado</h2>
+                                <div id="group-details" class="text-body-secondary">Selecione um grupo para ver os detalhes.</div>
+                                <div class="mt-3">
+                                    <button class="btn btn-outline-primary" id="invite-button" type="button" hidden>
+                                        Gerar código de convite
+                                    </button>
+                                    <div id="invitation-result" class="mt-3" hidden></div>
+                                </div>
+                            </section>
+                            <section class="surface">
+                                <h2 class="h5 mb-3">Saldo inicial</h2>
+                                <form id="financial-settings-form" class="row g-3">
+                                    <div class="col-md-6"><label class="form-label" for="initial-balance">Valor</label>
+                                        <input class="form-control" id="initial-balance" type="number" step="0.01" required></div>
+                                    <div class="col-md-6"><label class="form-label" for="initial-balance-date">Data de referência</label>
+                                        <input class="form-control" id="initial-balance-date" type="date" required></div>
+                                    <div class="col-12"><button class="btn btn-primary" type="submit">Salvar saldo</button></div>
+                                </form>
+                            </section>
+                        </div>
+                        <div class="col-xl-6">
+                            <section class="surface mb-4">
+                                <h2 class="h5 mb-3">Criar grupo</h2>
+                                <form id="group-create-form" class="vstack gap-3">
+                                    <div><label class="form-label" for="new-group-name">Nome do grupo</label>
+                                        <input class="form-control" id="new-group-name" maxlength="100" required></div>
+                                    <div><label class="form-label" for="new-group-balance">Saldo inicial</label>
+                                        <input class="form-control" id="new-group-balance" type="number" step="0.01" value="0" required></div>
+                                    <button class="btn btn-primary" type="submit">Criar grupo</button>
+                                </form>
+                            </section>
+                            <section class="surface">
+                                <h2 class="h5 mb-3">Entrar com convite</h2>
+                                <form id="group-join-form" class="vstack gap-3">
+                                    <div><label class="form-label" for="invite-code">Código de convite</label>
+                                        <input class="form-control" id="invite-code" minlength="32" maxlength="100" required></div>
+                                    <button class="btn btn-outline-primary" type="submit">Entrar no grupo</button>
+                                </form>
+                            </section>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <dialog id="realization-dialog" class="realization-dialog">
+        <div class="realization-dialog-content">
+            <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                <div>
+                    <h2 class="h5 mb-1">Recebimentos da receita</h2>
+                    <p class="text-body-secondary mb-0" id="realization-income-title"></p>
+                </div>
+                <button class="btn-close" id="realization-close" type="button" aria-label="Fechar"></button>
+            </div>
+            <div id="realization-status" class="page-status mb-3" role="status" aria-live="polite"></div>
+            <div id="realization-history" class="mb-4"></div>
+            <form id="realization-form" class="row g-3">
+                <div class="col-sm-6"><label class="form-label" for="realization-occurrence">Ocorrência prevista</label>
+                    <input class="form-control" id="realization-occurrence" type="date" required></div>
+                <div class="col-sm-6"><label class="form-label" for="realization-date">Data recebida</label>
+                    <input class="form-control" id="realization-date" type="date" required></div>
+                <div class="col-12"><label class="form-label" for="realization-amount">Valor recebido</label>
+                    <input class="form-control" id="realization-amount" type="number" min="0.01" step="0.01" required></div>
+                <div class="col-12"><button class="btn btn-primary" type="submit">Registrar recebimento</button></div>
+            </form>
+        </div>
+    </dialog>
+
+</body>
+</html>
