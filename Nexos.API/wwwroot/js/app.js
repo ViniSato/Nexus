@@ -1266,13 +1266,15 @@ function upcomingEventSection(label, events, emptyMessage, isToday) {
         const title = document.createElement("p");
         title.className = "fw-semibold mb-1";
         title.textContent = item.title;
-        const date = document.createElement("time");
-        date.className = "d-block small text-body-secondary";
-        date.dateTime = item.startsAt;
-        date.textContent = isToday
-            ? `Hoje às ${new Date(item.startsAt).toLocaleTimeString("pt-BR", { timeStyle: "short" })}`
+        const start = document.createElement("time");
+        start.className = isToday ? "badge text-bg-primary" : "d-block small text-body-secondary";
+        start.dateTime = item.startsAt;
+        start.textContent = isToday
+            ? `Hoje às ${new Date(item.startsAt).toLocaleTimeString("pt-BR", {
+                hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+            })}`
             : formatDateTime(item.startsAt);
-        card.append(title, date);
+        card.append(title, start);
         if (item.description) {
             const description = document.createElement("p");
             description.className = "mt-1 mb-0 small";
