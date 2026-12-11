@@ -422,7 +422,7 @@ async function loadUpcomingEvents(background = false) {
     try {
         const events = await whileUpdating(list, "Atualizando próximos compromissos…",
             api.events.upcoming(state.selectedGroupId));
-        if (current()) renderUpcomingEvents(events.slice(0, 5), list);
+        if (current()) renderUpcomingEvents(events, list);
     } catch (error) {
         if (current()) showLoadError(list, "Não foi possível carregar os próximos compromissos.", error,
             () => loadUpcomingEvents());
@@ -1219,30 +1219,67 @@ function renderInvitation(invitation) {
 }
 
 function renderUpcomingEvents(events, container) {
-    container.replaceChildren();
-    if (events.length === 0) {
-        appendEmptyMessage(container, "Nenhum compromisso próximo.");
-        return;
+    const today = new Date().toDateString();
+    const todayEvents = [];
+    const laterEvents = [];
+    for (const item of events) {
+        if (new Date(item.startsAt).toDateString() === today) {
+            todayEvents.push(item);
+        } else if (laterEvents.length < 5) {
+            laterEvents.push(item);
+        }
     }
 
+    container.replaceChildren(
+        upcomingEventSection("Hoje", todayEvents, "Nenhum compromisso restante hoje.", true),
+        upcomingEventSection("Próximos dias", laterEvents, "Nenhum compromisso nos próximos dias.", false)
+    );
+}
+
+function upcomingEventSection(label, events, emptyMessage, isToday) {
+    const section = document.createElement("section");
+    const heading = document.createElement("h3");
+    heading.className = "h6 d-flex flex-wrap align-items-center gap-2 mb-2";
+    heading.textContent = label;
+    if (isToday) {
+        heading.append(badge(`${events.length} ${events.length === 1 ? "compromisso" : "compromissos"}`, "primary"));
+    }
+    section.append(heading);
+
+    if (events.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "small text-body-secondary mb-0";
+        empty.textContent = emptyMessage;
+        section.append(empty);
+        return section;
+    }
+
+    const list = document.createElement("ul");
+    list.className = "list-unstyled vstack gap-2 mb-0";
+    list.setAttribute("role", "list");
     for (const item of events) {
-        const card = document.createElement("article");
-        card.className = "p-3 rounded-3 border";
-        const title = document.createElement("h3");
-        title.className = "h6 mb-1";
+        const card = document.createElement("li");
+        card.className = `p-3 rounded-3 border text-break${isToday ? " bg-primary-subtle" : ""}`;
+        const title = document.createElement("p");
+        title.className = "fw-semibold mb-1";
         title.textContent = item.title;
-        const date = document.createElement("p");
-        date.className = "small text-body-secondary mb-1";
-        date.textContent = formatDateTime(item.startsAt);
+        const date = document.createElement("time");
+        date.className = "d-block small text-body-secondary";
+        date.dateTime = item.startsAt;
+        date.textContent = isToday
+            ? new Date(item.startsAt).toLocaleTimeString("pt-BR", { timeStyle: "short" })
+            : formatDateTime(item.startsAt);
         card.append(title, date);
         if (item.description) {
             const description = document.createElement("p");
-            description.className = "mb-0 small";
+            description.className = "mt-1 mb-0 small";
             description.textContent = item.description;
             card.append(description);
         }
-        container.append(card);
+        list.append(card);
     }
+    section.append(list);
+    return section;
 }
 
 function clearEntryData() {
