@@ -145,7 +145,7 @@ function reportModel(r, filter) {
 const series = (label, data, color) => ({ label, data, backgroundColor: color, borderColor: color });
 const graph = (title, type, labels, datasets) => ({ title, type, data: { labels, datasets } });
 
-function draw(root, model, projection) {
+function draw(root, model) {
     const output = root.querySelector(".report-output");
     const intro = node("section", null, "surface mb-3");
     model.notes.forEach(note => intro.append(node("p", note, "small mb-1")));
@@ -170,7 +170,7 @@ function draw(root, model, projection) {
         };
         toolbar.append(button);
     }
-    if (projection) intro.append(toolbar, error);
+    intro.append(toolbar, error);
     const summary = model.sheets.find(s => s.title === "Indicadores");
     if (summary) {
         const cards = node("div", null, "report-metrics mb-3");
@@ -235,13 +235,6 @@ function draw(root, model, projection) {
         }
         output.append(section);
     }
-    if (!projection) {
-        const documents = node("section", null, "surface mt-3");
-        documents.append(node("h2", "Documentos", "h5"),
-            node("p", "Exporte o relatório com os filtros atuais.", "small text-body-secondary mb-0"),
-            toolbar, error);
-        output.append(documents);
-    }
 }
 
 export async function loadReport(groupId, projection, reload, current, background = false) {
@@ -262,7 +255,7 @@ export async function loadReport(groupId, projection, reload, current, backgroun
         if (displayed.get(root)?.result === result) return;
         destroy(root);
         syncOptions(form, report);
-        draw(root, reportModel(report, filter), projection);
+        draw(root, reportModel(report, filter));
         displayed.set(root, { selection, result });
     } catch (error) {
         if (version === revision && current()) {
