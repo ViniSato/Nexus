@@ -50,11 +50,14 @@ const authShell = byId("auth-shell");
 const appShell = byId("app-shell");
 const authStatus = byId("auth-status");
 const appStatus = byId("app-status");
+const viewProgress = byId("view-progress");
 const activeGroupSelect = byId("active-group");
 const realizationDialog = byId("realization-dialog");
 let viewVersion = 0;
 let dataLoadVersion = 0;
 let receiptVersion = 0;
+let loadingSection = null;
+let progressTimer;
 
 const entryTypes = {
     expense: { list: "expenses", body: "expenses-rows", columns: 7, render: renderExpensesTable, reset: resetExpenseForm },
@@ -145,7 +148,7 @@ async function handleLogin(event) {
     const form = event.currentTarget;
     setFormBusy(form, true);
     byId("auth-tabs").inert = true;
-    setStatus(authStatus, "Entrando...", "info");
+    setStatus(authStatus, "Entrando...", "loading");
 
     try {
         await api.auth.login({
@@ -168,7 +171,7 @@ async function handleRegistration(event) {
     const form = event.currentTarget;
     setFormBusy(form, true);
     byId("auth-tabs").inert = true;
-    setStatus(authStatus, "Criando sua conta...", "info");
+    setStatus(authStatus, "Criando sua conta...", "loading");
 
     const credentials = {
         name: byId("register-name").value.trim(),
@@ -207,7 +210,7 @@ async function openSession(created = false) {
     byId("session-retry").hidden = true;
     const prefix = created ? "Conta criada. " : "";
     let step = "seu perfil";
-    setStatus(authStatus, `${prefix}Carregando sua conta...`, "info");
+    setStatus(authStatus, `${prefix}Carregando sua conta...`, "loading");
     try {
         const user = await api.auth.me();
         if (version !== viewVersion) return;
@@ -289,7 +292,7 @@ async function loadGroups(preferredGroupId = state.selectedGroupId) {
 async function handleGroupSelection() {
     state.selectedGroupId = activeGroupSelect.value || null;
     clearPageData();
-    await refreshActivePage();
+    await refreshActivePage({ entering: true });
 }
 
 function currentView() {
@@ -326,7 +329,26 @@ async function navigateTo(page) {
     appShell.classList.remove("sidebar-open");
     byId("menu-button").setAttribute("aria-expanded", "false");
     setStatus(appStatus, "");
-    await refreshActivePage();
+    await refreshActivePage({ entering: true });
+}
+
+function stopViewLoading() {
+    clearTimeout(progressTimer);
+    loadingSection?.removeAttribute("aria-busy");
+    loadingSection?.classList.remove("view-opening");
+    loadingSection = null;
+    viewProgress.replaceChildren();
+}
+
+function startViewLoading(page, entering) {
+    const alreadyVisible = viewProgress.hasChildNodes();
+    stopViewLoading();
+    loadingSection = document.querySelector(`main section[data-page="${page}"]`);
+    loadingSection.setAttribute("aria-busy", "true");
+    loadingSection.classList.toggle("view-opening", entering);
+    const show = () => setStatus(viewProgress, `Carregando: ${pageTitles[page]}…`, "loading");
+    if (alreadyVisible) show();
+    else progressTimer = setTimeout(show, 120);
 }
 
 let refreshVersion = 0;
@@ -335,29 +357,35 @@ function revalidateReport() {
     clearTimeout(reportTimer);
     reportTimer = setTimeout(() => {
         if (!document.hidden && state.user && state.selectedGroupId && ["dashboard", "projection"].includes(state.activePage))
-            refreshActivePage();
+            refreshActivePage({ background: true });
     }, 150);
 }
 window.addEventListener("nexos:financial-change", revalidateReport);
 document.addEventListener("visibilitychange", revalidateReport);
 window.setInterval(revalidateReport, 60000);
 
-async function refreshActivePage() {
+async function refreshActivePage({ entering = false, background = false } = {}) {
+    if (background && loadingSection) return;
     const version = ++refreshVersion;
     const groupId = state.selectedGroupId;
     const page = state.activePage;
     const current = () => version === refreshVersion && groupId === state.selectedGroupId && page === state.activePage;
     if (state.activePage !== "groups" && !state.selectedGroupId) {
+        stopViewLoading();
         setStatus(appStatus, "Crie um grupo ou entre com um código de convite para começar.", "info");
         return;
     }
 
-    setStatus(appStatus, "Carregando...", "info");
+    if (!background) {
+        setStatus(appStatus, "");
+        startViewLoading(page, entering);
+    }
+    const reload = () => refreshActivePage();
     try {
         const loaders = {
             dashboard: async () => {
                 const [, events] = await Promise.all([
-                    loadReport(groupId, false, refreshActivePage, current),
+                    loadReport(groupId, false, reload, current),
                     api.events.upcoming(groupId)
                 ]);
                 if (current()) renderUpcomingEvents(events.slice(0, 5), byId("dashboard-upcoming"));
@@ -365,7 +393,7 @@ async function refreshActivePage() {
             expenses: loadExpensesPage,
             incomes: loadIncomesPage,
             "recurring-expenses": loadRecurringExpensesPage,
-            projection: () => loadReport(groupId, true, refreshActivePage, current),
+            projection: () => loadReport(groupId, true, reload, current),
             events: loadEventsPage,
             categories: loadCategoriesPage,
             groups: loadGroupManagementPage,
@@ -375,6 +403,8 @@ async function refreshActivePage() {
         if (current()) setStatus(appStatus, "");
     } catch (error) {
         if (current()) setStatus(appStatus, error.message, "danger");
+    } finally {
+        if (!background && current()) stopViewLoading();
     }
 }
 
@@ -431,7 +461,7 @@ async function updatePageData(operation, reload, message, errorHint = "") {
     const page = document.querySelector(`main section[data-page="${state.activePage}"]`);
     if (!state.selectedGroupId || page.inert) return;
     page.inert = true;
-    setStatus(appStatus, "Enviando alteração...", "info");
+    setStatus(appStatus, "Enviando alteração...", "loading");
     let saved = false;
     try {
         await operation();
@@ -640,7 +670,7 @@ async function openRealizations(income) {
     byId("realization-date").value = todayUtc();
     byId("realization-date").max = todayUtc();
     byId("realization-amount").value = income.amount;
-    setStatus(byId("realization-status"), "Carregando recebimentos...", "info");
+    setStatus(byId("realization-status"), "Carregando recebimentos...", "loading");
     realizationDialog.showModal();
 
     try {
@@ -812,9 +842,12 @@ function resetRecurringExpenseForm() {
 }
 
 async function loadEventsPage() {
+    const current = currentLoad();
+    const groupId = state.selectedGroupId;
     const events = await api.events.list();
+    if (!current()) return;
     state.events = events
-        .filter(calendarEvent => calendarEvent.groupId === state.selectedGroupId)
+        .filter(calendarEvent => calendarEvent.groupId === groupId)
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     renderEventsTable();
 }
@@ -1086,7 +1119,7 @@ async function changeMembership(event, operation, nextPage) {
     const page = form.closest("section[data-page]");
     if (page.inert) return;
     page.inert = true;
-    setStatus(appStatus, "Atualizando seus grupos...", "info");
+    setStatus(appStatus, "Atualizando seus grupos...", "loading");
     const user = state.user;
     let current = currentView();
     try {
@@ -1218,6 +1251,7 @@ function clearEntryData() {
 
 function clearPageData() {
     viewVersion++;
+    stopViewLoading();
     clearEntryData();
     resetEventForm();
     state.events = [];
@@ -1292,7 +1326,7 @@ function setStatus(element, message, type = "info") {
     }
 
     const alert = document.createElement("div");
-    alert.className = `alert alert-${type} py-2 mb-0`;
+    alert.className = type === "loading" ? "loading-notice" : `alert alert-${type} py-2 mb-0`;
     alert.textContent = message;
     element.append(alert);
 }

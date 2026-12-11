@@ -364,6 +364,61 @@ body {
     display: none;
 }
 
+.view-progress {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(100% + 0.75rem);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.loading-notice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid var(--nexos-border);
+    border-radius: 0.75rem;
+    background: white;
+    color: var(--nexos-primary-dark);
+    font-weight: 600;
+}
+
+.view-progress .loading-notice {
+    box-shadow: 0 0.25rem 1rem rgb(24 52 58 / 12%);
+}
+
+.loading-notice::before {
+    content: "";
+    width: 1em;
+    height: 1em;
+    flex: none;
+    border: 2px solid var(--nexos-accent);
+    border-top-color: currentColor;
+    border-radius: 50%;
+}
+
+/* Preserve the layout for charts while the incoming view is being prepared. */
+.view-opening {
+    visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .loading-notice::before { animation: loader-spin 750ms linear infinite; }
+    .content > section[data-page]:not([hidden]):not(.view-opening),
+    .auth-card > section:not([hidden]),
+    .realization-dialog[open] .realization-dialog-content {
+        animation: view-reveal 160ms ease-out;
+    }
+}
+
+@keyframes loader-spin { to { transform: rotate(1turn); } }
+@keyframes view-reveal {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 .realization-dialog {
     width: min(620px, calc(100vw - 2rem));
     max-height: min(85vh, 760px);
