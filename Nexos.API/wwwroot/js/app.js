@@ -1219,7 +1219,8 @@ function renderInvitation(invitation) {
 }
 
 function renderUpcomingEvents(events, container) {
-    const today = new Date().toDateString();
+    const now = new Date();
+    const today = now.toDateString();
     const todayEvents = [];
     const laterEvents = [];
     for (const item of events) {
@@ -1230,10 +1231,12 @@ function renderUpcomingEvents(events, container) {
         }
     }
 
-    container.replaceChildren(
-        upcomingEventSection("Hoje", todayEvents, "Nenhum compromisso restante hoje.", true),
-        upcomingEventSection("Próximos dias", laterEvents, "Nenhum compromisso nos próximos dias.", false)
-    );
+    const todayLabel = now.toLocaleDateString("pt-BR", { dateStyle: "short" });
+    const followingDays = upcomingEventSection("Compromissos dos próximos dias", laterEvents,
+        "Nenhum compromisso nos próximos dias.", false);
+    followingDays.className = "border-top pt-3";
+    container.replaceChildren(upcomingEventSection(`Compromissos de hoje — ${todayLabel}`, todayEvents,
+        "Nenhum compromisso restante hoje.", true), followingDays);
 }
 
 function upcomingEventSection(label, events, emptyMessage, isToday) {
@@ -1267,7 +1270,7 @@ function upcomingEventSection(label, events, emptyMessage, isToday) {
         date.className = "d-block small text-body-secondary";
         date.dateTime = item.startsAt;
         date.textContent = isToday
-            ? new Date(item.startsAt).toLocaleTimeString("pt-BR", { timeStyle: "short" })
+            ? `Hoje às ${new Date(item.startsAt).toLocaleTimeString("pt-BR", { timeStyle: "short" })}`
             : formatDateTime(item.startsAt);
         card.append(title, date);
         if (item.description) {
