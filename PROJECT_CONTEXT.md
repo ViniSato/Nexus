@@ -73,6 +73,11 @@ Mantenha as responsabilidades separadas entre as camadas e evite abstrações de
 - Uma despesa efetiva pode ser vinculada explicitamente a uma despesa recorrente; ocorrências vinculadas não são projetadas novamente.
 - Despesas recorrentes possuem data de início. A primeira ocorrência usa o dia de vencimento configurado em ou após essa data; dias inexistentes no mês são ajustados para o último dia.
 - Projeções aceitam horizontes de 3, 6 ou 12 meses e identificam separadamente valores realizados e previstos, sempre como estimativas.
+- Categorias pertencem ao grupo e a um tipo (receita ou despesa). As predefinidas são imutáveis. Qualquer membro pode gerenciar as personalizadas; referências a lançamentos, recorrências ou recebimentos históricos impedem a exclusão.
+- Titularidade financeira e autoria são conceitos distintos. Responsável nulo significa **compartilhado**. Em uma seleção de membros entram suas movimentações individuais mais as compartilhadas, pelo valor integral, uma única vez. No comparativo, a parte comum fica em linha própria.
+- O saldo de referência é a soma das parcelas individuais com a parcela comum. Uma seleção usa as parcelas dos membros selecionados mais a parte comum; o filtro somente compartilhadas usa só a parcela comum. Ao filtrar por categoria, o saldo representa apenas o acumulado dos lançamentos correspondentes, sem ratear arbitrariamente o saldo configurado.
+- Recebimentos guardam sua descrição, categoria e responsável no registro efetivo. Mudanças na previsão não reclassificam o histórico. A verificação de ocorrências já realizadas/vinculadas acontece mesmo quando o lançamento efetivo está fora do filtro da projeção.
+- Cenários de projeção variam percentualmente apenas os totais mensais ainda previstos, sem gravar alterações. As exportações PDF/XLSX usam o mesmo resultado filtrado apresentado na tela.
 
 ## Forma de desenvolvimento
 

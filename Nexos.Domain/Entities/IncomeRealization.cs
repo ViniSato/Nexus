@@ -6,6 +6,12 @@ public sealed class IncomeRealization
 
     public Guid IncomeId { get; set; }
 
+    public string Description { get; set; } = string.Empty;
+
+    public Guid CategoryId { get; set; }
+
+    public Guid? OwnerUserId { get; set; }
+
     public DateOnly OccurrenceDate { get; set; }
 
     public DateOnly ReceivedDate { get; set; }

@@ -6,12 +6,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Nexos.Application.Authentication;
+using Nexos.Application.Categories;
 using Nexos.Application.Dashboard;
 using Nexos.Application.Events;
 using Nexos.Application.Expenses;
 using Nexos.Application.FinancialPlanning;
 using Nexos.Application.Groups;
 using Nexos.Infrastructure.Authentication;
+using Nexos.Infrastructure.Categories;
 using Nexos.Infrastructure.Dashboard;
 using Nexos.Infrastructure.Events;
 using Nexos.Infrastructure.Expenses;
@@ -55,9 +57,11 @@ public static class DependencyInjection
         services.AddSingleton(jwtSettings);
         services.AddScoped<IAuthService, IdentityAuthService>();
         services.AddScoped<FinancialProjectionDataLoader>();
+        services.AddScoped<IFinancialReportService, FinancialReportService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IEventService, EventService>();
         services.AddScoped<IExpenseService, ExpenseService>();
+        services.AddScoped<IFinancialCategoryService, FinancialCategoryService>();
         services.AddScoped<IFinancialPlanningService, FinancialPlanningService>();
         services.AddScoped<IGroupService, GroupService>();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

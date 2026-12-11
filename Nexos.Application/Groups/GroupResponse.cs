@@ -8,4 +8,6 @@ public sealed record GroupResponse(
     string Name,
     DateTimeOffset CreatedAt,
     decimal InitialBalance,
-    GroupMemberRole MemberRole);
+    GroupMemberRole MemberRole,
+    DateOnly InitialBalanceDate,
+    decimal SharedOpeningBalance);

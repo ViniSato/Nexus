@@ -12,6 +12,10 @@ public sealed class RecurringExpense
 
     public string Category { get; set; } = string.Empty;
 
+    public Guid CategoryId { get; set; }
+
+    public Guid? OwnerUserId { get; set; }
+
     public int DueDay { get; set; }
 
     public DateOnly StartDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);

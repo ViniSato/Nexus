@@ -286,6 +286,10 @@ public sealed class FinancialPlanningController(
         error switch
         {
             FinancialOperationError.NotFound => NotFound(),
+            FinancialOperationError.InvalidCategory => Problem(statusCode: 400, title: "A categoria deve pertencer ao grupo e ao tipo de lançamento."),
+            FinancialOperationError.InvalidOwner => Problem(statusCode: 400, title: "O titular é inválido para este lançamento."),
+            FinancialOperationError.InvalidAllocations => Problem(statusCode: 400, title: "Informe todos os membros uma vez e distribua exatamente o saldo inicial entre eles e a parcela compartilhada."),
+            FinancialOperationError.SettledSchedule => Problem(statusCode: 409, title: "A agenda não pode ser alterada após registrar uma ocorrência."),
             FinancialOperationError.DuplicateOccurrence or
                 FinancialOperationError.IncomeHasRealizations => Conflict(new ProblemDetails
                 {

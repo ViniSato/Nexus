@@ -4,4 +4,5 @@ namespace Nexos.Application.FinancialPlanning;
 public sealed record FinancialSettingsResponse(
     Guid GroupId,
     decimal InitialBalance,
-    DateOnly InitialBalanceDate);
+    DateOnly InitialBalanceDate,
+    decimal SharedOpeningBalance);

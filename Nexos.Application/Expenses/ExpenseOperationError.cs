@@ -9,5 +9,7 @@ public enum ExpenseOperationError
     InvalidPaidDate,
     RecurringExpenseNotFound,
     InvalidRecurringOccurrence,
-    DuplicateRecurringOccurrence
+    DuplicateRecurringOccurrence,
+    InvalidCategory,
+    InvalidOwner
 }

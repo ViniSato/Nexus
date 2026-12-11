@@ -86,7 +86,7 @@
     </main>
 
     <div id="app-shell" class="app-shell" hidden>
-        <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
+        <aside id="sidebar" class="sidebar overflow-auto" aria-label="Navegação principal">
             <div class="sidebar-brand">
                 <span class="brand-mark" aria-hidden="true">N</span>
                 <p class="brand-name">Nexos</p>
@@ -99,6 +99,7 @@
                 <button type="button" data-page="projection">Projeção financeira</button>
                 <button type="button" data-page="events">Agenda</button>
                 <button type="button" data-page="members">Membros</button>
+                <button type="button" data-page="categories">Categorias</button>
                 <button type="button" data-page="groups">Gerenciar grupo</button>
             </nav>
             <div class="sidebar-footer">
@@ -133,101 +134,16 @@
                     <div class="page-heading">
                         <div>
                             <h1>Visão geral</h1>
-                            <p id="dashboard-group-name">Acompanhe o planejamento do seu grupo.</p>
+                            <p>Acompanhe o caixa do grupo e compare os resultados por pessoa.</p>
                         </div>
                     </div>
-                    <div class="row g-3 mb-4">
-                        <div class="col-6 col-xl">
-                            <article class="metric-card">
-                                <p class="metric-label">Membros</p>
-                                <p class="metric-value" id="dashboard-members">-</p>
-                                <button class="btn btn-link btn-sm p-0" type="button"
-                                        data-open-page="members">Ver membros</button>
-                            </article>
-                        </div>
-                        <div class="col-6 col-xl">
-                            <article class="metric-card">
-                                <p class="metric-label">Despesas do mês</p>
-                                <p class="metric-value" id="dashboard-expenses">-</p>
-                            </article>
-                        </div>
-                        <div class="col-6 col-xl">
-                            <article class="metric-card">
-                                <p class="metric-label">Receitas previstas</p>
-                                <p class="metric-value" id="dashboard-income">-</p>
-                            </article>
-                        </div>
-                        <div class="col-6 col-xl">
-                            <article class="metric-card">
-                                <p class="metric-label">Saldo configurado</p>
-                                <p class="metric-value" id="dashboard-configured">-</p>
-                                <small class="metric-note" id="dashboard-balance-date"></small>
-                            </article>
-                        </div>
-                        <div class="col-12 col-xl">
-                            <article class="metric-card">
-                                <p class="metric-label">Saldo projetado</p>
-                                <p class="metric-value" id="dashboard-projected">-</p>
-                            </article>
-                        </div>
-                    </div>
-                    <div class="row g-4 mb-4">
-                        <div class="col-xl-7">
-                            <section class="surface h-100">
-                                <h2 class="h5 mb-3">Receitas e despesas</h2>
-                                <div class="chart-frame">
-                                    <canvas id="dashboard-cashflow-chart"
-                                            aria-label="Gráfico mensal de receitas e despesas"
-                                            role="img"></canvas>
-                                </div>
-                            </section>
-                        </div>
-                        <div class="col-xl-5">
-                            <section class="surface h-100">
-                                <h2 class="h5 mb-3">Evolução do saldo projetado</h2>
-                                <div class="chart-frame">
-                                    <canvas id="dashboard-balance-chart"
-                                            aria-label="Gráfico da evolução do saldo projetado"
-                                            role="img"></canvas>
-                                </div>
-                            </section>
-                        </div>
-                    </div>
-                    <div class="row g-4 mb-4">
-                        <div class="col-xl-6">
-                            <section class="surface h-100">
-                                <h2 class="h5 mb-3">Despesas por categoria</h2>
-                                <div class="chart-frame">
-                                    <canvas id="dashboard-category-chart"
-                                            aria-label="Gráfico de despesas por categoria"
-                                            role="img"></canvas>
-                                </div>
-                            </section>
-                        </div>
-                        <div class="col-xl-6">
-                            <section class="surface h-100">
-                                <h2 class="h5 mb-3">Próximos compromissos</h2>
-                                <div id="dashboard-upcoming" class="vstack gap-2"></div>
-                            </section>
-                        </div>
-                    </div>
-                    <section class="surface">
+                    <div id="cash-report"></div>
+                    <section class="surface mt-4">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                            <h2 class="h5 mb-0">Despesas recentes</h2>
-                            <button class="btn btn-sm btn-outline-primary" type="button"
-                                    data-open-page="expenses">Ver despesas</button>
+                            <h2 class="h5 mb-0">Próximos compromissos do grupo</h2>
+                            <button class="btn btn-outline-primary" type="button" data-open-page="members">Ver membros</button>
                         </div>
-                        <div class="table-responsive">
-                            <table class="table align-middle">
-                                <thead>
-                                    <tr>
-                                        <th>Data</th><th>Descrição</th><th>Categoria</th>
-                                        <th class="text-end">Valor</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="dashboard-recent-expenses"></tbody>
-                            </table>
-                        </div>
+                        <div id="dashboard-upcoming" class="vstack gap-2"></div>
                     </section>
                 </section>
 
@@ -245,7 +161,10 @@
                                     <div><label class="form-label" for="expense-amount">Valor</label>
                                         <input class="form-control" id="expense-amount" type="number" min="0.01" step="0.01" required></div>
                                     <div><label class="form-label" for="expense-category">Categoria</label>
-                                        <input class="form-control" id="expense-category" maxlength="100" required></div>
+                                        <select class="form-select" id="expense-category" required></select></div>
+                                    <div><label class="form-label" for="expense-owner">Responsabilidade</label>
+                                        <select class="form-select" id="expense-owner"></select>
+                                        <div class="form-text">Uma despesa compartilhada conta uma vez no total do grupo.</div></div>
                                     <div><label class="form-label" for="expense-date">Data da despesa</label>
                                         <input class="form-control" id="expense-date" type="date" required></div>
                                     <div><label class="form-label" for="expense-paid-date">Data do pagamento</label>
@@ -263,7 +182,7 @@
                             <section class="surface">
                                 <div class="table-responsive">
                                     <table class="table align-middle">
-                                        <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Situação</th><th></th></tr></thead>
+                                        <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Responsabilidade</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
                                         <tbody id="expenses-rows"></tbody>
                                     </table>
                                 </div>
@@ -285,6 +204,11 @@
                                         <input class="form-control" id="income-description" maxlength="500" required></div>
                                     <div><label class="form-label" for="income-amount">Valor previsto</label>
                                         <input class="form-control" id="income-amount" type="number" min="0.01" step="0.01" required></div>
+                                    <div><label class="form-label" for="income-category">Categoria</label>
+                                        <select class="form-select" id="income-category" required></select></div>
+                                    <div><label class="form-label" for="income-owner">Responsabilidade</label>
+                                        <select class="form-select" id="income-owner"></select>
+                                        <div class="form-text">Uma receita compartilhada conta uma vez no total do grupo.</div></div>
                                     <div><label class="form-label" for="income-date">Data prevista</label>
                                         <input class="form-control" id="income-date" type="date" required></div>
                                     <div><label class="form-label" for="income-period">Recorrência</label>
@@ -303,7 +227,7 @@
                             <section class="surface">
                                 <div class="table-responsive">
                                     <table class="table align-middle">
-                                        <thead><tr><th>Data prevista</th><th>Descrição</th><th>Recorrência</th><th>Valor</th><th></th></tr></thead>
+                                        <thead><tr><th>Data prevista</th><th>Descrição</th><th>Categoria</th><th>Responsabilidade</th><th>Recorrência</th><th>Valor</th><th>Ações</th></tr></thead>
                                         <tbody id="incomes-rows"></tbody>
                                     </table>
                                 </div>
@@ -326,7 +250,10 @@
                                     <div><label class="form-label" for="recurring-amount">Valor</label>
                                         <input class="form-control" id="recurring-amount" type="number" min="0.01" step="0.01" required></div>
                                     <div><label class="form-label" for="recurring-category">Categoria</label>
-                                        <input class="form-control" id="recurring-category" maxlength="100" required></div>
+                                        <select class="form-select" id="recurring-category" required></select></div>
+                                    <div><label class="form-label" for="recurring-owner">Responsabilidade</label>
+                                        <select class="form-select" id="recurring-owner"></select>
+                                        <div class="form-text">A previsão compartilhada conta uma vez por ocorrência no grupo.</div></div>
                                     <div class="row g-2">
                                         <div class="col-5"><label class="form-label" for="recurring-due-day">Dia de vencimento</label>
                                             <input class="form-control" id="recurring-due-day" type="number" min="1" max="31" required></div>
@@ -352,7 +279,7 @@
                             <section class="surface">
                                 <div class="table-responsive">
                                     <table class="table align-middle">
-                                        <thead><tr><th>Descrição</th><th>Categoria</th><th>Vencimento</th><th>Frequência</th><th>Valor</th><th>Status</th><th></th></tr></thead>
+                                        <thead><tr><th>Descrição</th><th>Categoria</th><th>Responsabilidade</th><th>Vencimento</th><th>Frequência</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
                                         <tbody id="recurring-rows"></tbody>
                                     </table>
                                 </div>
@@ -363,47 +290,9 @@
 
                 <section data-page="projection" hidden>
                     <div class="page-heading">
-                        <div><h1>Projeção financeira</h1><p id="projection-disclaimer">Estimativa calculada no servidor com os dados do grupo.</p></div>
+                        <div><h1>Projeção financeira</h1><p>Compare o planejamento com um cenário alternativo, sem alterar os lançamentos.</p></div>
                     </div>
-                    <section class="surface mb-4">
-                        <div class="row g-3 align-items-end">
-                            <div class="col-sm-4 col-lg-3">
-                                <label class="form-label" for="projection-months">Horizonte</label>
-                                <select class="form-select" id="projection-months">
-                                    <option value="3">3 meses</option><option value="6" selected>6 meses</option><option value="12">12 meses</option>
-                                </select>
-                            </div>
-                            <div class="col-sm-4 col-lg-3">
-                                <button class="btn btn-primary w-100" id="projection-refresh" type="button">Atualizar projeção</button>
-                            </div>
-                        </div>
-                    </section>
-                    <div class="row g-4 mb-4">
-                        <div class="col-xl-7">
-                            <section class="surface">
-                                <h2 class="h5 mb-3">Saldo mês a mês</h2>
-                                <div class="chart-frame chart-frame-wide">
-                                    <canvas id="projection-balance-chart" aria-label="Saldo projetado mês a mês" role="img"></canvas>
-                                </div>
-                            </section>
-                        </div>
-                        <div class="col-xl-5">
-                            <section class="surface">
-                                <h2 class="h5 mb-3">Receitas e despesas</h2>
-                                <div class="chart-frame chart-frame-wide">
-                                    <canvas id="projection-cashflow-chart" aria-label="Receitas e despesas previstas e realizadas" role="img"></canvas>
-                                </div>
-                            </section>
-                        </div>
-                    </div>
-                    <section class="surface">
-                        <div class="table-responsive">
-                            <table class="table align-middle">
-                                <thead><tr><th>Mês</th><th>Saldo inicial</th><th>Receitas realizadas</th><th>Receitas previstas</th><th>Despesas realizadas</th><th>Despesas previstas</th><th>Saldo projetado</th></tr></thead>
-                                <tbody id="projection-rows"></tbody>
-                            </table>
-                        </div>
-                    </section>
+                    <div id="projection-report"></div>
                 </section>
 
                 <section data-page="events" hidden>
@@ -462,6 +351,39 @@
                     </section>
                 </section>
 
+                <section data-page="categories" hidden>
+                    <div class="page-heading">
+                        <div><h1>Categorias</h1><p>As categorias pertencem ao grupo ativo. Qualquer integrante pode gerenciar as personalizadas.</p></div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-xl-4">
+                            <section class="surface">
+                                <h2 class="h5 mb-3" id="category-form-title">Nova categoria</h2>
+                                <form id="category-form" class="vstack gap-3">
+                                    <div><label class="form-label" for="category-name">Nome da categoria</label>
+                                        <input class="form-control" id="category-name" maxlength="100" required></div>
+                                    <div><label class="form-label" for="category-kind">Tipo</label>
+                                        <select class="form-select" id="category-kind" required>
+                                            <option value="Expense">Despesa</option><option value="Income">Receita</option>
+                                        </select></div>
+                                    <button class="btn btn-primary" type="submit" id="category-submit">Criar categoria</button>
+                                    <button class="btn btn-outline-secondary" type="button" id="category-cancel" hidden>Cancelar edição</button>
+                                </form>
+                            </section>
+                        </div>
+                        <div class="col-xl-8">
+                            <section class="surface">
+                                <h2 class="h5 mb-2">Categorias do grupo</h2>
+                                <p class="form-text">As predefinidas são somente leitura. Para excluir uma personalizada em uso, atribua outra aos lançamentos e recorrências. Categorias de recebimentos já registrados permanecem no histórico e não podem ser excluídas.</p>
+                                <div class="table-responsive"><table class="table align-middle">
+                                    <thead><tr><th>Nome</th><th>Tipo</th><th>Origem</th><th>Ações</th></tr></thead>
+                                    <tbody id="category-rows"></tbody>
+                                </table></div>
+                            </section>
+                        </div>
+                    </div>
+                </section>
+
                 <section data-page="groups" hidden>
                     <div class="page-heading">
                         <div><h1>Gerenciar grupo</h1><p>Crie um grupo, convide pessoas ou atualize o saldo de referência.</p></div>
@@ -480,11 +402,16 @@
                             </section>
                             <section class="surface">
                                 <h2 class="h5 mb-3">Saldo inicial</h2>
-                                <form id="financial-settings-form" class="row g-3">
-                                    <div class="col-md-6"><label class="form-label" for="initial-balance">Valor</label>
-                                        <input class="form-control" id="initial-balance" type="number" step="0.01" required></div>
+                                <p class="form-text">Informe o saldo ao fim do dia de referência. O total soma os saldos individuais e a parte compartilhada uma única vez. Valores negativos são aceitos.</p>
+                                <form id="financial-settings-form" class="row g-3" hidden>
+                                    <div class="col-md-6"><label class="form-label" for="initial-balance">Total do grupo (R$)</label>
+                                        <input class="form-control" id="initial-balance" type="number" step="0.01" readonly></div>
                                     <div class="col-md-6"><label class="form-label" for="initial-balance-date">Data de referência</label>
                                         <input class="form-control" id="initial-balance-date" type="date" required></div>
+                                    <div class="col-12"><label class="form-label" for="shared-opening-balance">Saldo compartilhado (R$)</label>
+                                        <input class="form-control" id="shared-opening-balance" type="number" step="0.01" required></div>
+                                    <fieldset class="col-12"><legend class="h6">Saldos individuais (R$)</legend>
+                                        <div id="member-balances" class="vstack gap-2"></div></fieldset>
                                     <div class="col-12"><button class="btn btn-primary" type="submit">Salvar saldo</button></div>
                                 </form>
                             </section>
@@ -515,11 +442,11 @@
         </div>
     </div>
 
-    <dialog id="realization-dialog" class="realization-dialog">
+    <dialog id="realization-dialog" class="realization-dialog" aria-labelledby="realization-heading">
         <div class="realization-dialog-content">
             <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
                 <div>
-                    <h2 class="h5 mb-1">Recebimentos da receita</h2>
+                    <h2 class="h5 mb-1" id="realization-heading">Recebimentos da receita</h2>
                     <p class="text-body-secondary mb-0" id="realization-income-title"></p>
                 </div>
                 <button class="btn-close" id="realization-close" type="button" aria-label="Fechar"></button>
@@ -533,10 +460,37 @@
                     <input class="form-control" id="realization-date" type="date" required></div>
                 <div class="col-12"><label class="form-label" for="realization-amount">Valor recebido</label>
                     <input class="form-control" id="realization-amount" type="number" min="0.01" step="0.01" required></div>
+                <div class="col-sm-6"><label class="form-label" for="realization-category">Categoria do recebimento</label>
+                    <select class="form-select" id="realization-category" required></select></div>
+                <div class="col-sm-6"><label class="form-label" for="realization-owner">Responsabilidade do recebimento</label>
+                    <select class="form-select" id="realization-owner"></select></div>
                 <div class="col-12"><button class="btn btn-primary" type="submit">Registrar recebimento</button></div>
             </form>
         </div>
     </dialog>
 
+    <template id="report-layout">
+        <form class="surface mb-3 report-filters" aria-label="Filtros financeiros">
+            <label>Visualizar por
+                <select class="form-select" name="scope"><option value="All">Grupo inteiro</option>
+                    <option value="Selected">Escolher membros</option><option value="Shared">Somente compartilhadas</option></select>
+            </label>
+            <fieldset class="report-member-picker" hidden><legend class="fs-6">Membros selecionados</legend></fieldset>
+            <label>Categoria <select class="form-select" name="category"><option value="">Todas as categorias</option></select></label>
+            <label data-cash-field>De <input class="form-control" type="date" name="from"></label>
+            <label data-cash-field>Até <input class="form-control" type="date" name="to" required></label>
+            <label data-projection-field>Horizonte <select class="form-select" name="months">
+                <option value="3">3 meses</option><option selected value="6">6 meses</option><option value="12">12 meses</option>
+            </select></label>
+            <label data-projection-field>Cenário: variação nas receitas (%)
+                <input class="form-control" type="number" step="0.01" min="-100" max="1000" name="incomeChange" value="0" required>
+            </label>
+            <label data-projection-field>Cenário: variação nas despesas (%)
+                <input class="form-control" type="number" step="0.01" min="-100" max="1000" name="expenseChange" value="0" required>
+            </label>
+            <button type="reset" class="btn btn-outline-secondary">Limpar filtros</button>
+        </form>
+        <div class="report-output"></div>
+    </template>
 </body>
 </html>

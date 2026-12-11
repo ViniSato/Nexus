@@ -12,9 +12,10 @@ public sealed class FinancialBalanceAttribute : ValidationAttribute
     {
     }
 
-    public override bool IsValid(object? value) =>
-        value is decimal amount
-        && amount >= -MaximumAmount
+    public override bool IsValid(object? value) => value is decimal amount && IsValidAmount(amount);
+
+    public static bool IsValidAmount(decimal amount) =>
+        amount >= -MaximumAmount
         && amount <= MaximumAmount
         && decimal.Round(amount, 2) == amount;
 }

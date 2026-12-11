@@ -1,10 +1,11 @@
 using System.ComponentModel.DataAnnotations;
+using Nexos.Application.FinancialPlanning;
 using Nexos.Application.Validation;
 
 namespace Nexos.Application.Expenses;
 
 /// <summary>Dados para cadastrar uma despesa em um grupo.</summary>
-public sealed record CreateExpenseRequest
+public sealed record CreateExpenseRequest : ClassifiedFinancialRequest
 {
     [Required]
     [StringLength(500)]
@@ -13,14 +14,12 @@ public sealed record CreateExpenseRequest
     [PositiveMoneyAmount]
     public required decimal Amount { get; init; }
 
-    [Required]
     [StringLength(100)]
-    public required string Category { get; init; }
+    public string? Category { get; init; }
 
     public required DateOnly Date { get; init; }
 
-    [Required]
-    public required Guid ResponsibleUserId { get; init; }
+    public Guid? ResponsibleUserId { get; init; }
 
     [Required]
     public required Guid GroupId { get; init; }

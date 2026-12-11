@@ -6,7 +6,15 @@ public enum FinancialOperationError
     InvalidDate,
     InvalidRecurrence,
     InvalidProjectionPeriod,
+    InvalidReportFilter,
     InvalidOccurrenceDate,
     DuplicateOccurrence,
-    IncomeHasRealizations
+    IncomeHasRealizations,
+    InvalidCategory,
+    InvalidOwner,
+    InvalidAllocations,
+    SettledSchedule,
+    DuplicateCategory,
+    PredefinedCategory,
+    CategoryInUse
 }

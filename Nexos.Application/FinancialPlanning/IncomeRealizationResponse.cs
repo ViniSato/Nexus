@@ -6,4 +6,7 @@ public sealed record IncomeRealizationResponse(
     Guid IncomeId,
     DateOnly OccurrenceDate,
     DateOnly ReceivedDate,
-    decimal Amount);
+    decimal Amount,
+    Guid CategoryId,
+    Guid? OwnerUserId,
+    string Description);

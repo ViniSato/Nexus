@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Nexos.Application.FinancialPlanning;
+using Nexos.Application.Validation;
 using Nexos.Domain.Entities;
 using Nexos.Domain.Enums;
+using Nexos.Infrastructure.Categories;
 using Nexos.Infrastructure.Persistence;
 
 namespace Nexos.Infrastructure.FinancialPlanning;
@@ -22,11 +24,20 @@ internal sealed class FinancialPlanningService(
                 FinancialOperationError.InvalidRecurrence);
         }
 
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, userId, FinancialResource.Group, request.GroupId, cancellationToken);
         if (!await IsGroupMemberAsync(userId, request.GroupId, cancellationToken))
         {
             return FinancialOperationResult<IncomeResponse>.Failure(
                 FinancialOperationError.NotFound);
         }
+
+        if (!await IsValidOwnerAsync(request.OwnerUserId, request.GroupId, cancellationToken))
+            return FinancialOperationResult<IncomeResponse>.Failure(FinancialOperationError.InvalidOwner);
+        var category = await FinancialClassification.ResolveAsync(dbContext, request.GroupId,
+            FinancialCategoryKind.Income, request.CategoryId, "Outros", cancellationToken);
+        if (category is null)
+            return FinancialOperationResult<IncomeResponse>.Failure(FinancialOperationError.InvalidCategory);
 
         Income income = new()
         {
@@ -35,11 +46,14 @@ internal sealed class FinancialPlanningService(
             ExpectedDate = request.ExpectedDate,
             RecurrencePeriod = request.RecurrencePeriod,
             UserId = userId,
+            CategoryId = category.Id,
+            OwnerUserId = request.OwnerUserId,
             GroupId = request.GroupId
         };
 
         dbContext.Incomes.Add(income);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return FinancialOperationResult<IncomeResponse>.Success(ToResponse(income));
     }
@@ -59,7 +73,9 @@ internal sealed class FinancialPlanningService(
                 income.ExpectedDate,
                 income.UserId,
                 income.GroupId,
-                income.RecurrencePeriod))
+                income.RecurrencePeriod,
+                income.CategoryId,
+                income.OwnerUserId))
             .ToArrayAsync(cancellationToken);
     }
 
@@ -75,6 +91,8 @@ internal sealed class FinancialPlanningService(
                 FinancialOperationError.InvalidRecurrence);
         }
 
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, userId, FinancialResource.Income, incomeId, cancellationToken);
         Income? income = await GetVisibleIncomes(userId)
             .SingleOrDefaultAsync(item => item.Id == incomeId, cancellationToken);
         if (income is null)
@@ -83,12 +101,27 @@ internal sealed class FinancialPlanningService(
                 FinancialOperationError.NotFound);
         }
 
+        if ((request.ExpectedDate != income.ExpectedDate || request.RecurrencePeriod != income.RecurrencePeriod)
+            && await dbContext.IncomeRealizations.AnyAsync(r => r.IncomeId == incomeId, cancellationToken))
+            return FinancialOperationResult<IncomeResponse>.Failure(FinancialOperationError.SettledSchedule);
+
+        Guid? owner = request.HasOwnerUserId ? request.OwnerUserId : income.OwnerUserId;
+        if (!await IsValidOwnerAsync(owner, income.GroupId, cancellationToken))
+            return FinancialOperationResult<IncomeResponse>.Failure(FinancialOperationError.InvalidOwner);
+        var category = await FinancialClassification.ResolveAsync(dbContext, income.GroupId,
+            FinancialCategoryKind.Income, request.CategoryId ?? income.CategoryId, null, cancellationToken);
+        if (category is null)
+            return FinancialOperationResult<IncomeResponse>.Failure(FinancialOperationError.InvalidCategory);
+
+        income.OwnerUserId = owner;
+        income.CategoryId = category.Id;
         income.Description = request.Description.Trim();
         income.Amount = request.Amount;
         income.ExpectedDate = request.ExpectedDate;
         income.RecurrencePeriod = request.RecurrencePeriod;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return FinancialOperationResult<IncomeResponse>.Success(ToResponse(income));
     }
@@ -98,6 +131,8 @@ internal sealed class FinancialPlanningService(
         Guid incomeId,
         CancellationToken cancellationToken)
     {
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, userId, FinancialResource.Income, incomeId, cancellationToken);
         Income? income = await GetVisibleIncomes(userId)
             .SingleOrDefaultAsync(item => item.Id == incomeId, cancellationToken);
         if (income is null)
@@ -115,6 +150,7 @@ internal sealed class FinancialPlanningService(
 
         dbContext.Incomes.Remove(income);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return FinancialOperationResult<bool>.Success(true);
     }
@@ -126,6 +162,8 @@ internal sealed class FinancialPlanningService(
             CreateIncomeRealizationRequest request,
             CancellationToken cancellationToken)
     {
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, userId, FinancialResource.Income, incomeId, cancellationToken);
         Income? income = await GetVisibleIncomes(userId)
             .AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == incomeId, cancellationToken);
@@ -134,6 +172,14 @@ internal sealed class FinancialPlanningService(
             return FinancialOperationResult<IncomeRealizationResponse>.Failure(
                 FinancialOperationError.NotFound);
         }
+
+        var category = await FinancialClassification.ResolveAsync(dbContext, income.GroupId,
+            FinancialCategoryKind.Income, request.CategoryId ?? income.CategoryId, null, cancellationToken);
+        if (category is null)
+            return FinancialOperationResult<IncomeRealizationResponse>.Failure(FinancialOperationError.InvalidCategory);
+        Guid? owner = request.HasOwnerUserId ? request.OwnerUserId : income.OwnerUserId;
+        if (!await IsValidOwnerAsync(owner, income.GroupId, cancellationToken))
+            return FinancialOperationResult<IncomeRealizationResponse>.Failure(FinancialOperationError.InvalidOwner);
 
         DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
         if (request.ReceivedDate > today
@@ -157,12 +203,16 @@ internal sealed class FinancialPlanningService(
         IncomeRealization realization = new()
         {
             IncomeId = incomeId,
+            CategoryId = category.Id,
+            OwnerUserId = owner,
+            Description = income.Description,
             OccurrenceDate = request.OccurrenceDate,
             ReceivedDate = request.ReceivedDate,
             Amount = request.Amount
         };
         dbContext.IncomeRealizations.Add(realization);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return FinancialOperationResult<IncomeRealizationResponse>.Success(
             ToResponse(realization));
@@ -191,7 +241,10 @@ internal sealed class FinancialPlanningService(
                 item.IncomeId,
                 item.OccurrenceDate,
                 item.ReceivedDate,
-                item.Amount))
+                item.Amount,
+                item.CategoryId,
+                item.OwnerUserId,
+                item.Description))
             .ToArrayAsync(cancellationToken);
 
         return FinancialOperationResult<IReadOnlyList<IncomeRealizationResponse>>.Success(
@@ -210,17 +263,28 @@ internal sealed class FinancialPlanningService(
                 FinancialOperationError.InvalidRecurrence);
         }
 
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, userId, FinancialResource.Group, request.GroupId, cancellationToken);
         if (!await IsGroupMemberAsync(userId, request.GroupId, cancellationToken))
         {
             return FinancialOperationResult<RecurringExpenseResponse>.Failure(
                 FinancialOperationError.NotFound);
         }
 
+        if (!await IsValidOwnerAsync(request.OwnerUserId, request.GroupId, cancellationToken))
+            return FinancialOperationResult<RecurringExpenseResponse>.Failure(FinancialOperationError.InvalidOwner);
+        var category = await FinancialClassification.ResolveAsync(dbContext, request.GroupId,
+            FinancialCategoryKind.Expense, request.CategoryId, request.Category, cancellationToken);
+        if (category is null)
+            return FinancialOperationResult<RecurringExpenseResponse>.Failure(FinancialOperationError.InvalidCategory);
+
         RecurringExpense recurringExpense = new()
         {
             Description = request.Description.Trim(),
             Amount = request.Amount,
-            Category = request.Category.Trim(),
+            Category = category.Name,
+            CategoryId = category.Id,
+            OwnerUserId = request.OwnerUserId,
             DueDay = request.DueDay,
             StartDate = request.StartDate,
             RecurrencePeriod = request.RecurrencePeriod,
@@ -230,6 +294,7 @@ internal sealed class FinancialPlanningService(
 
         dbContext.RecurringExpenses.Add(recurringExpense);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return FinancialOperationResult<RecurringExpenseResponse>.Success(
             ToResponse(recurringExpense));
@@ -252,7 +317,9 @@ internal sealed class FinancialPlanningService(
                 item.StartDate,
                 item.RecurrencePeriod,
                 item.IsActive,
-                item.GroupId))
+                item.GroupId,
+                item.CategoryId,
+                item.OwnerUserId))
             .ToArrayAsync(cancellationToken);
     }
 
@@ -269,6 +336,8 @@ internal sealed class FinancialPlanningService(
                 FinancialOperationError.InvalidRecurrence);
         }
 
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, userId, FinancialResource.RecurringExpense, recurringExpenseId, cancellationToken);
         RecurringExpense? recurringExpense = await GetVisibleRecurringExpenses(userId)
             .SingleOrDefaultAsync(item => item.Id == recurringExpenseId, cancellationToken);
         if (recurringExpense is null)
@@ -277,15 +346,31 @@ internal sealed class FinancialPlanningService(
                 FinancialOperationError.NotFound);
         }
 
+        if ((request.DueDay != recurringExpense.DueDay || request.StartDate != recurringExpense.StartDate
+                || request.RecurrencePeriod != recurringExpense.RecurrencePeriod)
+            && await dbContext.Expenses.AnyAsync(e => e.RecurringExpenseId == recurringExpenseId, cancellationToken))
+            return FinancialOperationResult<RecurringExpenseResponse>.Failure(FinancialOperationError.SettledSchedule);
+
+        Guid? owner = request.HasOwnerUserId ? request.OwnerUserId : recurringExpense.OwnerUserId;
+        if (!await IsValidOwnerAsync(owner, recurringExpense.GroupId, cancellationToken))
+            return FinancialOperationResult<RecurringExpenseResponse>.Failure(FinancialOperationError.InvalidOwner);
+        var category = await FinancialClassification.ResolveAsync(dbContext, recurringExpense.GroupId, FinancialCategoryKind.Expense,
+            request.CategoryId ?? (request.Category is null ? recurringExpense.CategoryId : null), request.Category, cancellationToken);
+        if (category is null)
+            return FinancialOperationResult<RecurringExpenseResponse>.Failure(FinancialOperationError.InvalidCategory);
+
         recurringExpense.Description = request.Description.Trim();
         recurringExpense.Amount = request.Amount;
-        recurringExpense.Category = request.Category.Trim();
+        recurringExpense.Category = category.Name;
+        recurringExpense.CategoryId = category.Id;
+        recurringExpense.OwnerUserId = owner;
         recurringExpense.DueDay = request.DueDay;
         recurringExpense.StartDate = request.StartDate;
         recurringExpense.RecurrencePeriod = request.RecurrencePeriod;
         recurringExpense.IsActive = request.IsActive;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return FinancialOperationResult<RecurringExpenseResponse>.Success(
             ToResponse(recurringExpense));
@@ -296,6 +381,8 @@ internal sealed class FinancialPlanningService(
         Guid recurringExpenseId,
         CancellationToken cancellationToken)
     {
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, userId, FinancialResource.RecurringExpense, recurringExpenseId, cancellationToken);
         RecurringExpense? recurringExpense = await GetVisibleRecurringExpenses(userId)
             .SingleOrDefaultAsync(item => item.Id == recurringExpenseId, cancellationToken);
         if (recurringExpense is null)
@@ -305,6 +392,7 @@ internal sealed class FinancialPlanningService(
 
         dbContext.RecurringExpenses.Remove(recurringExpense);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return FinancialOperationResult<bool>.Success(true);
     }
@@ -322,7 +410,8 @@ internal sealed class FinancialPlanningService(
                 FinancialOperationError.InvalidDate);
         }
 
-        Group? group = await GetVisibleGroups(userId)
+        await using var tx = await FinancialWrite.BeginAsync(dbContext, userId, FinancialResource.Group, groupId, cancellationToken);
+        Group? group = await GetVisibleGroups(userId).Include(g => g.Members)
             .SingleOrDefaultAsync(item => item.Id == groupId, cancellationToken);
         if (group is null)
         {
@@ -330,16 +419,31 @@ internal sealed class FinancialPlanningService(
                 FinancialOperationError.NotFound);
         }
 
+        if (request.MemberBalances is not null || request.SharedOpeningBalance.HasValue)
+        {
+            if (request.MemberBalances is not { } balances || request.SharedOpeningBalance is not decimal shared
+                || !FinancialBalanceAttribute.IsValidAmount(shared) || balances.Count != group.Members.Count
+                || balances.Any(b => b is null || !FinancialBalanceAttribute.IsValidAmount(b.Amount))
+                || !balances.Select(b => b.UserId).ToHashSet().SetEquals(group.Members.Select(m => m.UserId))
+                || balances.Sum(b => b.Amount) + shared != request.InitialBalance)
+                return FinancialOperationResult<FinancialSettingsResponse>.Failure(FinancialOperationError.InvalidAllocations);
+
+            var amounts = balances.ToDictionary(b => b.UserId, b => b.Amount);
+            foreach (var member in group.Members) member.OpeningBalance = amounts[member.UserId];
+        }
+
         group.InitialBalance = request.InitialBalance;
         group.InitialBalanceDate = request.InitialBalanceDate;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return FinancialOperationResult<FinancialSettingsResponse>.Success(
             new FinancialSettingsResponse(
                 group.Id,
                 group.InitialBalance,
-                group.InitialBalanceDate));
+                group.InitialBalanceDate,
+                group.InitialBalance - group.Members.Sum(m => m.OpeningBalance)));
     }
 
     public async Task<FinancialOperationResult<FinancialProjectionResponse>> GetProjectionAsync(
@@ -402,6 +506,9 @@ internal sealed class FinancialPlanningService(
     private static bool IsValidRecurrence(RecurrencePeriod? recurrencePeriod) =>
         !recurrencePeriod.HasValue || Enum.IsDefined(recurrencePeriod.Value);
 
+    private Task<bool> IsValidOwnerAsync(Guid? owner, Guid groupId, CancellationToken ct) =>
+        owner.HasValue ? IsGroupMemberAsync(owner.Value, groupId, ct) : Task.FromResult(true);
+
     private static IncomeResponse ToResponse(Income income) =>
         new(
             income.Id,
@@ -410,7 +517,9 @@ internal sealed class FinancialPlanningService(
             income.ExpectedDate,
             income.UserId,
             income.GroupId,
-            income.RecurrencePeriod);
+            income.RecurrencePeriod,
+            income.CategoryId,
+            income.OwnerUserId);
 
     private static IncomeRealizationResponse ToResponse(IncomeRealization realization) =>
         new(
@@ -418,7 +527,10 @@ internal sealed class FinancialPlanningService(
             realization.IncomeId,
             realization.OccurrenceDate,
             realization.ReceivedDate,
-            realization.Amount);
+            realization.Amount,
+            realization.CategoryId,
+            realization.OwnerUserId,
+            realization.Description);
 
     private static RecurringExpenseResponse ToResponse(RecurringExpense expense) =>
         new(
@@ -430,5 +542,7 @@ internal sealed class FinancialPlanningService(
             expense.StartDate,
             expense.RecurrencePeriod,
             expense.IsActive,
-            expense.GroupId);
+            expense.GroupId,
+            expense.CategoryId,
+            expense.OwnerUserId);
 }

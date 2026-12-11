@@ -10,4 +10,6 @@ public sealed record ExpenseResponse(
     Guid ResponsibleUserId,
     Guid GroupId,
     DateOnly? PaidDate,
-    Guid? RecurringExpenseId);
+    Guid? RecurringExpenseId,
+    Guid CategoryId,
+    Guid? OwnerUserId);

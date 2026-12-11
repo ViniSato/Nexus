@@ -12,4 +12,6 @@ public sealed record RecurringExpenseResponse(
     DateOnly StartDate,
     RecurrencePeriod RecurrencePeriod,
     bool IsActive,
-    Guid GroupId);
+    Guid GroupId,
+    Guid CategoryId,
+    Guid? OwnerUserId);

@@ -1,16 +1,25 @@
 import { api, clearSession, restoreSession } from "./api.js";
+import { clearReports, loadReport } from "./financial-reports.js";
+import {
+    badge, entryOwnerLabel, fillEntryChoices, readEntryChoices, readOpeningBalances,
+    selectEntryChoices, showOpeningBalances, updateOpeningTotal
+} from "./financial-fields.js";
 
 const state = {
     user: null,
     groups: [],
+    expenses: [],
+    incomes: [],
+    recurringExpenses: [],
+    entryMembers: [],
+    categories: [],
     selectedGroupId: null,
     activePage: "dashboard",
     editingExpenseId: null,
     editingIncomeId: null,
     editingRecurringExpenseId: null,
     editingEventId: null,
-    realizationIncome: null,
-    charts: {}
+    realizationIncome: null
 };
 
 const pageTitles = {
@@ -20,6 +29,7 @@ const pageTitles = {
     "recurring-expenses": "Despesas recorrentes",
     projection: "Projeção financeira",
     events: "Agenda",
+    categories: "Categorias",
     groups: "Gerenciar grupo",
     members: "Membros"
 };
@@ -42,6 +52,15 @@ const authStatus = byId("auth-status");
 const appStatus = byId("app-status");
 const activeGroupSelect = byId("active-group");
 const realizationDialog = byId("realization-dialog");
+let viewVersion = 0;
+let dataLoadVersion = 0;
+let receiptVersion = 0;
+
+const entryTypes = {
+    expense: { list: "expenses", body: "expenses-rows", columns: 7, render: renderExpensesTable, reset: resetExpenseForm },
+    income: { list: "incomes", body: "incomes-rows", columns: 7, render: renderIncomesTable, reset: resetIncomeForm },
+    recurring: { list: "recurringExpenses", body: "recurring-rows", columns: 8, render: renderRecurringExpensesTable, reset: resetRecurringExpenseForm }
+};
 
 byId("login-tab").addEventListener("click", () => selectAuthView("login"));
 byId("register-tab").addEventListener("click", () => selectAuthView("register"));
@@ -58,7 +77,9 @@ byId("event-form").addEventListener("submit", handleEventSubmit);
 byId("group-create-form").addEventListener("submit", handleGroupCreate);
 byId("group-join-form").addEventListener("submit", handleGroupJoin);
 byId("financial-settings-form").addEventListener("submit", handleFinancialSettings);
-byId("projection-refresh").addEventListener("click", () => refreshActivePage());
+byId("financial-settings-form").addEventListener("input", updateOpeningTotal);
+byId("category-form").addEventListener("submit", handleCategorySubmit);
+byId("category-cancel").addEventListener("click", resetCategoryForm);
 byId("members-refresh").addEventListener("click", () => refreshActivePage());
 byId("invite-button").addEventListener("click", handleInvitationCreate);
 byId("expense-cancel").addEventListener("click", resetExpenseForm);
@@ -66,11 +87,6 @@ byId("income-cancel").addEventListener("click", resetIncomeForm);
 byId("recurring-cancel").addEventListener("click", resetRecurringExpenseForm);
 byId("event-cancel").addEventListener("click", resetEventForm);
 activeGroupSelect.addEventListener("change", handleGroupSelection);
-byId("projection-months").addEventListener("change", () => {
-    if (state.activePage === "projection") {
-        refreshActivePage();
-    }
-});
 
 document.querySelectorAll(".sidebar-nav [data-page]").forEach(button => {
     button.addEventListener("click", () => navigateTo(button.dataset.page));
@@ -87,18 +103,11 @@ document.addEventListener("click", event => {
 });
 
 window.addEventListener("nexos:session-expired", () => {
-    state.user = null;
-    state.groups = [];
-    state.selectedGroupId = null;
-    appShell.hidden = true;
-    authShell.hidden = false;
-    selectAuthView("login");
+    signOut();
     setStatus(authStatus, "Sua sessão expirou. Entre novamente.", "warning");
 });
 
-resetExpenseForm();
-resetIncomeForm();
-resetRecurringExpenseForm();
+clearEntryData();
 resetEventForm();
 initializeApplication();
 
@@ -177,10 +186,10 @@ async function handleRegistration(event) {
 }
 
 async function enterApplication() {
+    if (!await loadGroups()) return;
     authShell.hidden = true;
     appShell.hidden = false;
     byId("signed-in-user").textContent = state.user.name;
-    await loadGroups();
 
     const firstPage = state.groups.length > 0 ? "dashboard" : "groups";
     await navigateTo(firstPage);
@@ -191,12 +200,16 @@ function signOut() {
     state.user = null;
     state.groups = [];
     state.selectedGroupId = null;
+    clearPageData();
+    activeGroupSelect.replaceChildren();
+    byId("signed-in-user").textContent = "";
+    byId("group-join-form").reset();
+    byId("group-create-form").reset();
     appShell.hidden = true;
     authShell.hidden = false;
     byId("login-form").reset();
     byId("register-form").reset();
     selectAuthView("login");
-    destroyCharts();
 }
 
 function toggleSidebar() {
@@ -205,7 +218,11 @@ function toggleSidebar() {
 }
 
 async function loadGroups(preferredGroupId = state.selectedGroupId) {
-    state.groups = await api.groups.list();
+    const current = currentView();
+    const groups = await api.groups.list();
+    if (!current()) return false;
+    const oldGroupId = state.selectedGroupId;
+    state.groups = groups;
     activeGroupSelect.replaceChildren();
 
     if (state.groups.length === 0) {
@@ -215,7 +232,8 @@ async function loadGroups(preferredGroupId = state.selectedGroupId) {
         activeGroupSelect.append(option);
         activeGroupSelect.disabled = true;
         state.selectedGroupId = null;
-        return;
+        if (oldGroupId) clearPageData();
+        return true;
     }
 
     activeGroupSelect.disabled = false;
@@ -230,19 +248,26 @@ async function loadGroups(preferredGroupId = state.selectedGroupId) {
         || state.groups[0];
     state.selectedGroupId = selectedGroup.id;
     activeGroupSelect.value = selectedGroup.id;
+    if (selectedGroup.id !== oldGroupId) clearPageData();
+    return true;
 }
 
 async function handleGroupSelection() {
     state.selectedGroupId = activeGroupSelect.value || null;
     clearPageData();
-    resetExpenseForm();
-    resetIncomeForm();
-    resetRecurringExpenseForm();
-    resetEventForm();
-    if (realizationDialog.open) {
-        realizationDialog.close();
-    }
     await refreshActivePage();
+}
+
+function currentView() {
+    const version = viewVersion;
+    const user = state.user;
+    return () => user && user === state.user && version === viewVersion;
+}
+
+function currentLoad() {
+    const current = currentView();
+    const version = ++dataLoadVersion;
+    return () => current() && version === dataLoadVersion;
 }
 
 async function navigateTo(page) {
@@ -250,10 +275,12 @@ async function navigateTo(page) {
         return;
     }
 
+    viewVersion++;
     state.activePage = page;
     byId("active-page-title").textContent = pageTitles[page];
     document.querySelectorAll("main section[data-page]").forEach(section => {
         section.hidden = section.dataset.page !== page;
+        section.inert = false;
     });
     document.querySelectorAll(".sidebar-nav [data-page]").forEach(button => {
         if (button.dataset.page === page) {
@@ -268,7 +295,24 @@ async function navigateTo(page) {
     await refreshActivePage();
 }
 
+let refreshVersion = 0;
+let reportTimer;
+function revalidateReport() {
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(() => {
+        if (!document.hidden && state.user && state.selectedGroupId && ["dashboard", "projection"].includes(state.activePage))
+            refreshActivePage();
+    }, 150);
+}
+window.addEventListener("nexos:financial-change", revalidateReport);
+document.addEventListener("visibilitychange", revalidateReport);
+window.setInterval(revalidateReport, 60000);
+
 async function refreshActivePage() {
+    const version = ++refreshVersion;
+    const groupId = state.selectedGroupId;
+    const page = state.activePage;
+    const current = () => version === refreshVersion && groupId === state.selectedGroupId && page === state.activePage;
     if (state.activePage !== "groups" && !state.selectedGroupId) {
         setStatus(appStatus, "Crie um grupo ou entre com um código de convite para começar.", "info");
         return;
@@ -277,108 +321,143 @@ async function refreshActivePage() {
     setStatus(appStatus, "Carregando...", "info");
     try {
         const loaders = {
-            dashboard: loadDashboardPage,
+            dashboard: async () => {
+                const [, events] = await Promise.all([
+                    loadReport(groupId, false, refreshActivePage, current),
+                    api.events.upcoming(groupId)
+                ]);
+                if (current()) renderUpcomingEvents(events.slice(0, 5), byId("dashboard-upcoming"));
+            },
             expenses: loadExpensesPage,
             incomes: loadIncomesPage,
             "recurring-expenses": loadRecurringExpensesPage,
-            projection: loadProjectionPage,
+            projection: () => loadReport(groupId, true, refreshActivePage, current),
             events: loadEventsPage,
+            categories: loadCategoriesPage,
             groups: loadGroupManagementPage,
             members: loadGroupMembersPage
         };
         await loaders[state.activePage]();
-        setStatus(appStatus, "");
+        if (current()) setStatus(appStatus, "");
     } catch (error) {
-        setStatus(appStatus, error.message, "danger");
+        if (current()) setStatus(appStatus, error.message, "danger");
     }
 }
 
-async function loadDashboardPage() {
-    const dashboard = await api.dashboard.get(state.selectedGroupId, 6);
-    byId("dashboard-group-name").textContent = dashboard.groupName;
-    byId("dashboard-members").textContent = String(dashboard.memberCount);
-    byId("dashboard-expenses").textContent = currency.format(dashboard.totalExpensesThisMonth);
-    byId("dashboard-income").textContent = currency.format(dashboard.forecastIncomeThisMonth);
-    byId("dashboard-configured").textContent = currency.format(dashboard.configuredBalance);
-    byId("dashboard-projected").textContent = currency.format(dashboard.projectedBalance);
-    byId("dashboard-balance-date").textContent =
-        `Referência: ${formatDate(dashboard.balanceReferenceDate)}`;
-
-    renderUpcomingEvents(dashboard.upcomingEvents, byId("dashboard-upcoming"));
-    renderCompactExpenses(dashboard.recentExpenses, byId("dashboard-recent-expenses"));
-    renderCashflowChart("dashboard-cashflow", "dashboard-cashflow-chart",
-        dashboard.financialEvolution);
-    renderBalanceChart("dashboard-balance", "dashboard-balance-chart",
-        dashboard.financialEvolution);
-    renderCategoryChart(dashboard.expensesByCategory);
-    byId("dashboard-disclaimer")?.remove();
-
-    const note = document.createElement("p");
-    note.id = "dashboard-disclaimer";
-    note.className = "small text-body-secondary mt-3 mb-0";
-    note.textContent = dashboard.disclaimer;
-    document.querySelector('[data-page="dashboard"] .page-heading').append(note);
+function setTableMessage(id, columns, message) {
+    const body = byId(id);
+    body.replaceChildren();
+    appendEmptyRow(body, columns, message);
 }
 
-async function loadExpensesPage() {
-    const [allExpenses, allRecurringExpenses] = await Promise.all([
-        api.expenses.list(),
-        api.recurringExpenses.list()
-    ]);
-    state.expenses = allExpenses.filter(expense => expense.groupId === state.selectedGroupId);
-    state.recurringExpenses = allRecurringExpenses
-        .filter(expense => expense.groupId === state.selectedGroupId);
-    populateRecurringExpenseOptions();
-    renderExpensesTable();
+function setControlsDisabled(form, disabled) {
+    for (const element of form.elements) element.disabled = disabled;
+}
+
+async function loadEntryPage(prefix) {
+    const groupId = state.selectedGroupId;
+    const current = currentLoad();
+    const entry = entryTypes[prefix];
+    const form = byId(`${prefix}-form`);
+    entry.reset();
+    setControlsDisabled(form, true);
+    setTableMessage(entry.body, entry.columns, "Carregando lançamentos...");
+    try {
+        const [items, categories, members, recurring] = await Promise.all([
+            api[entry.list].list(), api.categories.list(groupId), api.groups.members(groupId),
+            prefix === "expense" ? api.recurringExpenses.list() : []
+        ]);
+        if (!current()) return;
+        state[entry.list] = items.filter(item => item.groupId === groupId);
+        state.entryMembers = members;
+        state.categories = categories;
+        fillEntryChoices(prefix, categories, members, state.user.id);
+        if (prefix === "expense") {
+            state.recurringExpenses = recurring.filter(item => item.groupId === groupId);
+            populateRecurringExpenseOptions();
+        }
+        entry.render();
+        setControlsDisabled(form, false);
+        if (byId(`${prefix}-category`).options.length === 1) {
+            byId(`${prefix}-submit`).disabled = true;
+        }
+    } catch (error) {
+        if (!current()) return;
+        setTableMessage(entry.body, entry.columns, "Não foi possível carregar os lançamentos. Abra esta página novamente para tentar de novo.");
+        throw error;
+    }
+}
+
+function loadExpensesPage() {
+    return loadEntryPage("expense");
+}
+
+async function updatePageData(operation, reload, message, errorHint = "") {
+    const current = currentView();
+    const page = document.querySelector(`main section[data-page="${state.activePage}"]`);
+    if (!state.selectedGroupId || page.inert) return;
+    page.inert = true;
+    setStatus(appStatus, "Enviando alteração...", "info");
+    let saved = false;
+    try {
+        await operation();
+        if (!current()) return;
+        saved = true;
+        await reload();
+        if (current()) setStatus(appStatus, message, "success");
+    } catch (error) {
+        if (current()) {
+            const detail = saved ? `${message} Não foi possível atualizar a página: ` : "";
+            setStatus(appStatus, `${detail}${error.message}${saved ? "" : errorHint}`, "danger");
+        }
+    } finally {
+        if (current()) page.inert = false;
+    }
 }
 
 async function handleExpenseSubmit(event) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const existing = state.expenses.find(item => item.id === state.editingExpenseId);
+    const id = state.editingExpenseId;
+    const choices = readEntryChoices("expense");
     const body = {
         description: byId("expense-description").value.trim(),
         amount: Number(byId("expense-amount").value),
-        category: byId("expense-category").value.trim(),
+        ...choices,
         date: byId("expense-date").value,
-        responsibleUserId: existing?.responsibleUserId || state.user.id,
-        paidDate: byId("expense-paid-date").value || existing?.paidDate || null,
-        recurringExpenseId: byId("expense-recurring").value
-            || existing?.recurringExpenseId
-            || null
+        responsibleUserId: choices.ownerUserId || state.user.id,
+        paidDate: byId("expense-paid-date").value || null,
+        recurringExpenseId: byId("expense-recurring").value || null
     };
 
-    setFormBusy(form, true);
-    try {
-        if (existing) {
-            await api.expenses.update(existing.id, body);
-        } else {
-            await api.expenses.create({ ...body, groupId: state.selectedGroupId });
-        }
-
-        resetExpenseForm();
-        await loadExpensesPage();
-        setStatus(appStatus, "Despesa salva.", "success");
-    } catch (error) {
-        setStatus(appStatus, error.message, "danger");
-    } finally {
-        setFormBusy(form, false);
-    }
+    await updatePageData(() => id ? api.expenses.update(id, body)
+        : api.expenses.create({ ...body, groupId: state.selectedGroupId }),
+    loadExpensesPage, "Despesa salva.");
 }
 
 function populateRecurringExpenseOptions() {
     const select = byId("expense-recurring");
     select.replaceChildren(createOption("", "Nenhuma"));
     for (const item of state.recurringExpenses) {
-        select.append(createOption(item.id, item.description));
+        select.append(createOption(item.id, `${item.description} · ${entryOwnerLabel(item, state.entryMembers)}`));
     }
+}
+
+function appendClassifiedCells(row, item, kind, color) {
+    const description = appendCell(row, item.description);
+    const type = document.createElement("div");
+    type.append(badge(kind, color));
+    description.append(type);
+    appendCell(row, state.categories.find(category => category.id === item.categoryId)?.name
+        || item.category || "Sem categoria");
+    appendCell(row, "").append(badge(entryOwnerLabel(item, state.entryMembers),
+        item.ownerUserId ? "primary" : "secondary"));
 }
 
 function renderExpensesTable() {
     const body = byId("expenses-rows");
     body.replaceChildren();
     if (state.expenses.length === 0) {
-        appendEmptyRow(body, 6, "Nenhuma despesa cadastrada para este grupo.");
+        appendEmptyRow(body, 7, "Nenhuma despesa cadastrada para este grupo.");
         return;
     }
 
@@ -387,8 +466,7 @@ function renderExpensesTable() {
     for (const expense of expenses) {
         const row = document.createElement("tr");
         appendCell(row, formatDate(expense.date));
-        appendCell(row, expense.description);
-        appendCell(row, expense.category);
+        appendClassifiedCells(row, expense, "Despesa", "danger");
         appendCell(row, currency.format(expense.amount), "text-nowrap");
         appendCell(row, expense.paidDate
             ? `Paga em ${formatDate(expense.paidDate)}`
@@ -409,7 +487,7 @@ function editExpense(expense) {
     byId("expense-form-title").textContent = "Editar despesa";
     byId("expense-description").value = expense.description;
     byId("expense-amount").value = expense.amount;
-    byId("expense-category").value = expense.category;
+    selectEntryChoices("expense", expense);
     byId("expense-date").value = expense.date;
     byId("expense-paid-date").value = expense.paidDate || "";
     byId("expense-recurring").value = expense.recurringExpenseId || "";
@@ -422,64 +500,44 @@ async function deleteExpense(expense) {
         return;
     }
 
-    try {
-        await api.expenses.delete(expense.id);
-        await loadExpensesPage();
-        setStatus(appStatus, "Despesa excluída.", "success");
-    } catch (error) {
-        setStatus(appStatus, error.message, "danger");
-    }
+    await updatePageData(() => api.expenses.delete(expense.id), loadExpensesPage, "Despesa excluída.");
 }
 
 function resetExpenseForm() {
     byId("expense-form").reset();
     state.editingExpenseId = null;
     byId("expense-date").value = todayUtc();
+    byId("expense-paid-date").max = todayUtc();
     byId("expense-form-title").textContent = "Nova despesa";
     byId("expense-submit").textContent = "Salvar despesa";
     byId("expense-cancel").hidden = true;
 }
 
-async function loadIncomesPage() {
-    const incomes = await api.incomes.list();
-    state.incomes = incomes.filter(income => income.groupId === state.selectedGroupId);
-    renderIncomesTable();
+function loadIncomesPage() {
+    return loadEntryPage("income");
 }
 
 async function handleIncomeSubmit(event) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const existing = state.incomes.find(item => item.id === state.editingIncomeId);
+    const id = state.editingIncomeId;
     const body = {
+        ...readEntryChoices("income"),
         description: byId("income-description").value.trim(),
         amount: Number(byId("income-amount").value),
         expectedDate: byId("income-date").value,
         recurrencePeriod: byId("income-period").value || null
     };
 
-    setFormBusy(form, true);
-    try {
-        if (existing) {
-            await api.incomes.update(existing.id, body);
-        } else {
-            await api.incomes.create({ ...body, groupId: state.selectedGroupId });
-        }
-
-        resetIncomeForm();
-        await loadIncomesPage();
-        setStatus(appStatus, "Receita salva.", "success");
-    } catch (error) {
-        setStatus(appStatus, error.message, "danger");
-    } finally {
-        setFormBusy(form, false);
-    }
+    await updatePageData(() => id ? api.incomes.update(id, body)
+        : api.incomes.create({ ...body, groupId: state.selectedGroupId }),
+    loadIncomesPage, "Receita salva.");
 }
 
 function renderIncomesTable() {
     const body = byId("incomes-rows");
     body.replaceChildren();
     if (state.incomes.length === 0) {
-        appendEmptyRow(body, 5, "Nenhuma receita cadastrada para este grupo.");
+        appendEmptyRow(body, 7, "Nenhuma receita cadastrada para este grupo.");
         return;
     }
 
@@ -488,7 +546,7 @@ function renderIncomesTable() {
     for (const income of incomes) {
         const row = document.createElement("tr");
         appendCell(row, formatDate(income.expectedDate));
-        appendCell(row, income.description);
+        appendClassifiedCells(row, income, "Receita", "success");
         appendCell(row, formatRecurrence(income.recurrencePeriod));
         appendCell(row, currency.format(income.amount), "text-nowrap");
         const actions = document.createElement("td");
@@ -511,6 +569,7 @@ function editIncome(income) {
     byId("income-amount").value = income.amount;
     byId("income-date").value = income.expectedDate;
     byId("income-period").value = income.recurrencePeriod || "";
+    selectEntryChoices("income", income);
     byId("income-submit").textContent = "Salvar alterações";
     byId("income-cancel").hidden = false;
 }
@@ -520,13 +579,7 @@ async function deleteIncome(income) {
         return;
     }
 
-    try {
-        await api.incomes.delete(income.id);
-        await loadIncomesPage();
-        setStatus(appStatus, "Receita excluída.", "success");
-    } catch (error) {
-        setStatus(appStatus, error.message, "danger");
-    }
+    await updatePageData(() => api.incomes.delete(income.id), loadIncomesPage, "Receita excluída.");
 }
 
 function resetIncomeForm() {
@@ -539,8 +592,16 @@ function resetIncomeForm() {
 }
 
 async function openRealizations(income) {
+    const current = currentView();
+    const version = ++receiptVersion;
     state.realizationIncome = income;
-    byId("realization-income-title").textContent = income.description;
+    byId("realization-income-title").textContent =
+        `${income.description} · ${entryOwnerLabel(income, state.entryMembers)}`;
+    byId("realization-history").replaceChildren();
+    const form = byId("realization-form");
+    setControlsDisabled(form, true);
+    fillEntryChoices("realization", state.categories, state.entryMembers, state.user.id);
+    selectEntryChoices("realization", income);
     byId("realization-occurrence").value = income.expectedDate;
     byId("realization-date").value = todayUtc();
     byId("realization-date").max = todayUtc();
@@ -550,10 +611,15 @@ async function openRealizations(income) {
 
     try {
         const realizations = await api.incomes.realizations(income.id);
+        if (!current() || version !== receiptVersion || !realizationDialog.open) return;
         renderRealizationHistory(realizations);
-        setStatus(byId("realization-status"), "");
+        const received = !income.recurrencePeriod && realizations.length > 0;
+        setControlsDisabled(form, received);
+        setStatus(byId("realization-status"), received ? "Esta receita sem recorrência já foi recebida." : "");
     } catch (error) {
-        setStatus(byId("realization-status"), error.message, "danger");
+        if (current() && version === receiptVersion && realizationDialog.open) {
+            setStatus(byId("realization-status"), error.message, "danger");
+        }
     }
 }
 
@@ -577,13 +643,18 @@ function renderRealizationHistory(realizations) {
     list.className = "list-group";
     for (const item of realizations) {
         const row = document.createElement("li");
-        row.className = "list-group-item d-flex justify-content-between gap-3";
+        row.className = "list-group-item d-flex justify-content-between flex-wrap gap-2";
         const dates = document.createElement("span");
-        dates.textContent =
+        dates.textContent = `${item.description ? `${item.description} · ` : ""}` +
             `Ocorrência ${formatDate(item.occurrenceDate)} · recebido ${formatDate(item.receivedDate)}`;
         const amount = document.createElement("strong");
         amount.textContent = currency.format(item.amount);
-        row.append(dates, amount);
+        const details = document.createElement("div");
+        details.className = "w-100 d-flex gap-2 flex-wrap align-items-center";
+        details.append(badge("Recebimento", "success"),
+            badge(entryOwnerLabel(item, state.entryMembers), item.ownerUserId ? "primary" : "secondary"),
+            state.categories.find(category => category.id === item.categoryId)?.name || item.category || "Sem categoria");
+        row.append(dates, amount, details);
         list.append(row);
     }
     history.append(list);
@@ -596,78 +667,68 @@ async function handleIncomeRealization(event) {
     }
 
     const form = event.currentTarget;
-    setFormBusy(form, true);
+    const income = state.realizationIncome;
+    const view = currentView();
+    const version = ++receiptVersion;
+    const current = () => view() && version === receiptVersion && realizationDialog.open;
+    setControlsDisabled(form, true);
+    let registered = false;
     try {
-        await api.incomes.registerRealization(state.realizationIncome.id, {
+        await api.incomes.registerRealization(income.id, {
+            ...readEntryChoices("realization"),
             occurrenceDate: byId("realization-occurrence").value,
             receivedDate: byId("realization-date").value,
             amount: Number(byId("realization-amount").value)
         });
-        const realizations = await api.incomes.realizations(state.realizationIncome.id);
+        if (!current()) return;
+        registered = true;
+        const realizations = await api.incomes.realizations(income.id);
+        if (!current()) return;
         renderRealizationHistory(realizations);
         setStatus(byId("realization-status"), "Recebimento registrado.", "success");
+        setControlsDisabled(form, !income.recurrencePeriod);
     } catch (error) {
-        setStatus(byId("realization-status"), error.message, "danger");
-    } finally {
-        setFormBusy(form, false);
+        if (!current()) return;
+        if (registered) byId("realization-history").replaceChildren();
+        const prefix = registered ? "Recebimento salvo. Reabra o histórico para atualizar. " : "";
+        setStatus(byId("realization-status"), `${prefix}${error.message}`, "danger");
+        setControlsDisabled(form, registered);
     }
 }
 
-async function loadRecurringExpensesPage() {
-    const expenses = await api.recurringExpenses.list();
-    state.recurringExpenses = expenses
-        .filter(expense => expense.groupId === state.selectedGroupId);
-    renderRecurringExpensesTable();
+function loadRecurringExpensesPage() {
+    return loadEntryPage("recurring");
 }
 
 async function handleRecurringExpenseSubmit(event) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const existing = state.recurringExpenses
-        .find(item => item.id === state.editingRecurringExpenseId);
+    const id = state.editingRecurringExpenseId;
     const body = {
         description: byId("recurring-description").value.trim(),
         amount: Number(byId("recurring-amount").value),
-        category: byId("recurring-category").value.trim(),
+        ...readEntryChoices("recurring"),
         dueDay: Number(byId("recurring-due-day").value),
         startDate: byId("recurring-start-date").value,
         recurrencePeriod: byId("recurring-period").value,
         isActive: byId("recurring-active").checked
     };
 
-    setFormBusy(form, true);
-    try {
-        if (existing) {
-            await api.recurringExpenses.update(existing.id, body);
-        } else {
-            await api.recurringExpenses.create({
-                ...body,
-                groupId: state.selectedGroupId
-            });
-        }
-
-        resetRecurringExpenseForm();
-        await loadRecurringExpensesPage();
-        setStatus(appStatus, "Despesa recorrente salva.", "success");
-    } catch (error) {
-        setStatus(appStatus, error.message, "danger");
-    } finally {
-        setFormBusy(form, false);
-    }
+    await updatePageData(() => id ? api.recurringExpenses.update(id, body)
+        : api.recurringExpenses.create({ ...body, groupId: state.selectedGroupId }),
+    loadRecurringExpensesPage, "Despesa recorrente salva.");
 }
 
 function renderRecurringExpensesTable() {
     const body = byId("recurring-rows");
     body.replaceChildren();
     if (state.recurringExpenses.length === 0) {
-        appendEmptyRow(body, 7, "Nenhuma despesa recorrente cadastrada para este grupo.");
+        appendEmptyRow(body, 8, "Nenhuma despesa recorrente cadastrada para este grupo.");
         return;
     }
 
     for (const expense of state.recurringExpenses) {
         const row = document.createElement("tr");
-        appendCell(row, expense.description);
-        appendCell(row, expense.category);
+        appendClassifiedCells(row, expense, "Despesa recorrente", "warning");
         appendCell(row, `Dia ${expense.dueDay} · ${formatDate(expense.startDate)}`);
         appendCell(row, formatRecurrence(expense.recurrencePeriod));
         appendCell(row, currency.format(expense.amount), "text-nowrap");
@@ -690,7 +751,7 @@ function editRecurringExpense(expense) {
     byId("recurring-form-title").textContent = "Editar recorrência";
     byId("recurring-description").value = expense.description;
     byId("recurring-amount").value = expense.amount;
-    byId("recurring-category").value = expense.category;
+    selectEntryChoices("recurring", expense);
     byId("recurring-due-day").value = expense.dueDay;
     byId("recurring-start-date").value = expense.startDate;
     byId("recurring-period").value = expense.recurrencePeriod;
@@ -704,13 +765,7 @@ async function deleteRecurringExpense(expense) {
         return;
     }
 
-    try {
-        await api.recurringExpenses.delete(expense.id);
-        await loadRecurringExpensesPage();
-        setStatus(appStatus, "Despesa recorrente excluída.", "success");
-    } catch (error) {
-        setStatus(appStatus, error.message, "danger");
-    }
+    await updatePageData(() => api.recurringExpenses.delete(expense.id), loadRecurringExpensesPage, "Despesa recorrente excluída.");
 }
 
 function resetRecurringExpenseForm() {
@@ -720,43 +775,6 @@ function resetRecurringExpenseForm() {
     byId("recurring-form-title").textContent = "Nova recorrência";
     byId("recurring-submit").textContent = "Salvar recorrência";
     byId("recurring-cancel").hidden = true;
-}
-
-async function loadProjectionPage() {
-    const months = Number(byId("projection-months").value);
-    const projection = await api.financial.projection(state.selectedGroupId, months);
-    byId("projection-disclaimer").textContent =
-        `${projection.disclaimer} Saldo inicial de ${currency.format(projection.initialBalance)} ` +
-        `com referência em ${formatDate(projection.initialBalanceDate)}.`;
-    renderProjectionTable(projection.periods);
-    renderBalanceChart("projection-balance", "projection-balance-chart", projection.periods);
-    renderCashflowChart("projection-cashflow", "projection-cashflow-chart", projection.periods);
-}
-
-function renderProjectionTable(periods) {
-    const body = byId("projection-rows");
-    body.replaceChildren();
-    if (periods.length === 0) {
-        appendEmptyRow(body, 7, "A API não retornou períodos para esta projeção.");
-        return;
-    }
-
-    for (const period of periods) {
-        const row = document.createElement("tr");
-        const values = [
-            formatMonth(period.month),
-            currency.format(period.startingBalance),
-            currency.format(period.realizedIncome),
-            currency.format(period.forecastIncome),
-            currency.format(period.realizedExpenses),
-            currency.format(period.forecastExpenses),
-            currency.format(period.projectedBalance)
-        ];
-        for (const value of values) {
-            appendCell(row, value, "text-nowrap");
-        }
-        body.append(row);
-    }
 }
 
 async function loadEventsPage() {
@@ -861,40 +879,127 @@ function resetEventForm() {
     byId("event-cancel").hidden = true;
 }
 
+function resetCategoryForm() {
+    state.editingCategoryId = null;
+    byId("category-form").reset();
+    byId("category-form-title").textContent = "Nova categoria";
+    byId("category-submit").textContent = "Criar categoria";
+    byId("category-kind").disabled = false;
+    byId("category-cancel").hidden = true;
+}
+
+async function loadCategoriesPage() {
+    const current = currentLoad();
+    const form = byId("category-form");
+    resetCategoryForm();
+    setControlsDisabled(form, true);
+    setTableMessage("category-rows", 4, "Carregando categorias...");
+    try {
+        const categories = await api.categories.list(state.selectedGroupId);
+        if (!current()) return;
+        state.categories = categories;
+        const body = byId("category-rows");
+        body.replaceChildren();
+        if (!categories.length) appendEmptyRow(body, 4, "Nenhuma categoria cadastrada neste grupo.");
+        for (const category of categories) {
+            const row = document.createElement("tr");
+            appendCell(row, category.name);
+            const income = category.kind === "Income";
+            appendCell(row, "").append(badge(income ? "Receita" : "Despesa", income ? "success" : "danger"));
+            appendCell(row, category.isPredefined ? "Predefinida" : "Personalizada");
+            const actions = appendCell(row, category.isPredefined ? "Somente leitura" : "");
+            if (!category.isPredefined) {
+                actions.append(createActionButton("Editar", "btn-outline-primary", () => {
+                    state.editingCategoryId = category.id;
+                    byId("category-form-title").textContent = "Renomear categoria";
+                    byId("category-name").value = category.name;
+                    byId("category-kind").value = category.kind;
+                    byId("category-kind").disabled = true;
+                    byId("category-submit").textContent = "Salvar alterações";
+                    byId("category-cancel").hidden = false;
+                    byId("category-name").focus();
+                }), createActionButton("Excluir", "btn-outline-danger", () => deleteCategory(category)));
+            }
+            body.append(row);
+        }
+        setControlsDisabled(form, false);
+    } catch (error) {
+        if (!current()) return;
+        setTableMessage("category-rows", 4, "Não foi possível carregar as categorias. Abra esta página novamente para tentar de novo.");
+        throw error;
+    }
+}
+
+async function handleCategorySubmit(event) {
+    event.preventDefault();
+    const id = state.editingCategoryId;
+    const groupId = state.selectedGroupId;
+    const name = byId("category-name").value.trim();
+    if (!name) {
+        setStatus(appStatus, "Informe o nome da categoria.", "danger");
+        byId("category-name").focus();
+        return;
+    }
+    await updatePageData(() => id ? api.categories.update(groupId, id, { name })
+        : api.categories.create(groupId, { name, kind: byId("category-kind").value }),
+    loadCategoriesPage, "Categoria salva.");
+}
+
+async function deleteCategory(category) {
+    if (category.isPredefined || !window.confirm(`Excluir a categoria "${category.name}"?`)) return;
+    await updatePageData(() => api.categories.delete(state.selectedGroupId, category.id),
+        loadCategoriesPage, "Categoria excluída.",
+        " Se estiver em uso, atribua outra categoria aos lançamentos e recorrências. Categorias usadas no histórico de recebimentos não podem ser excluídas.");
+}
+
 async function loadGroupManagementPage() {
+    const current = currentLoad();
+    const groupId = state.selectedGroupId;
     byId("invitation-result").hidden = true;
     byId("invite-button").hidden = true;
-    if (!state.selectedGroupId) {
+    byId("invite-button").disabled = false;
+    byId("financial-settings-form").hidden = true;
+    if (!groupId) {
         byId("group-details").textContent =
             "Crie um grupo ou entre com um código de convite para começar.";
-        byId("financial-settings-form").hidden = true;
         return;
     }
 
-    byId("financial-settings-form").hidden = false;
-    const [group, dashboard] = await Promise.all([
-        api.groups.get(state.selectedGroupId),
-        api.dashboard.get(state.selectedGroupId, 3)
-    ]);
-    byId("group-details").textContent =
-        `${group.name} · ${dashboard.memberCount} membros · ` +
-        `Seu papel: ${formatRole(group.memberRole)}.`;
-    byId("initial-balance").value = dashboard.configuredBalance;
-    byId("initial-balance-date").value = dashboard.balanceReferenceDate;
-    byId("invite-button").hidden = group.memberRole !== "Administrator";
+    byId("group-details").textContent = "Carregando grupo...";
+    try {
+        const [group, members] = await Promise.all([api.groups.get(groupId), api.groups.members(groupId)]);
+        if (!current()) return;
+        byId("group-details").textContent =
+            `${group.name} · ${members.length} ${members.length === 1 ? "integrante" : "integrantes"} · Seu papel: ${formatRole(group.memberRole)}.`;
+        showOpeningBalances(group, members);
+        byId("initial-balance-date").max = todayUtc();
+        byId("financial-settings-form").hidden = false;
+        byId("invite-button").hidden = group.memberRole !== "Administrator";
+    } catch (error) {
+        if (!current()) return;
+        byId("group-details").textContent = "Não foi possível carregar o grupo. Abra esta página novamente para tentar de novo.";
+        throw error;
+    }
 }
 
 async function loadGroupMembersPage() {
-    const [group, members] = await Promise.all([
-        api.groups.get(state.selectedGroupId),
-        api.groups.members(state.selectedGroupId)
-    ]);
-    byId("members-group-name").textContent = group.name;
-    byId("members-summary").textContent =
-        `${members.length} ${members.length === 1 ? "integrante" : "integrantes"} no grupo.`;
-
+    const current = currentLoad();
+    const groupId = state.selectedGroupId;
     const list = byId("group-members-list");
     list.replaceChildren();
+    byId("members-summary").textContent = "Carregando integrantes...";
+    let members;
+    try {
+        members = await api.groups.members(groupId);
+        if (!current()) return;
+    } catch (error) {
+        if (!current()) return;
+        byId("members-summary").textContent = "Não foi possível carregar os integrantes.";
+        throw error;
+    }
+    byId("members-group-name").textContent = state.groups.find(group => group.id === groupId)?.name || "";
+    byId("members-summary").textContent =
+        `${members.length} ${members.length === 1 ? "integrante" : "integrantes"} no grupo.`;
     if (members.length === 0) {
         const emptyState = document.createElement("p");
         emptyState.className = "empty-state mb-0";
@@ -905,7 +1010,7 @@ async function loadGroupMembersPage() {
 
     for (const member of members) {
         const item = document.createElement("article");
-        item.className = "member-card";
+        item.className = "member-card flex-wrap";
 
         const avatar = document.createElement("span");
         avatar.className = "member-avatar";
@@ -922,77 +1027,74 @@ async function loadGroupMembersPage() {
             : "badge text-bg-secondary";
         role.textContent = formatRole(member.role);
 
-        item.append(avatar, name, role);
+        const balance = document.createElement("span");
+        balance.className = "small";
+        balance.textContent = `Saldo inicial individual: ${currency.format(member.openingBalance ?? 0)}`;
+        item.append(avatar, name, balance, role);
         list.append(item);
     }
 }
 
-async function handleGroupCreate(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    setFormBusy(form, true);
-    try {
-        const group = await api.groups.create({
-            name: byId("new-group-name").value.trim(),
-            initialBalance: Number(byId("new-group-balance").value)
-        });
-        form.reset();
-        byId("new-group-balance").value = "0";
-        await loadGroups(group.id);
-        await loadGroupManagementPage();
-        setStatus(appStatus, "Grupo criado.", "success");
-    } catch (error) {
-        setStatus(appStatus, error.message, "danger");
-    } finally {
-        setFormBusy(form, false);
-    }
+function handleGroupCreate(event) {
+    return changeMembership(event, () => api.groups.create({
+        name: byId("new-group-name").value.trim(),
+        initialBalance: Number(byId("new-group-balance").value)
+    }), "groups");
 }
 
-async function handleGroupJoin(event) {
+function handleGroupJoin(event) {
+    return changeMembership(event, () => api.groups.join(byId("invite-code").value.trim()), "dashboard");
+}
+
+async function changeMembership(event, operation, nextPage) {
     event.preventDefault();
     const form = event.currentTarget;
-    setFormBusy(form, true);
+    const page = form.closest("section[data-page]");
+    if (page.inert) return;
+    page.inert = true;
+    setStatus(appStatus, "Atualizando seus grupos...", "info");
+    const user = state.user;
+    let current = currentView();
     try {
-        const group = await api.groups.join(byId("invite-code").value.trim());
+        const group = await operation();
+        if (!current()) {
+            if (user === state.user) await loadGroups();
+            return;
+        }
         form.reset();
-        await loadGroups(group.id);
-        await navigateTo("dashboard");
-        setStatus(appStatus, `Você entrou no grupo "${group.name}".`, "success");
+        if (!await loadGroups(group.id)) return;
+        const navigation = navigateTo(nextPage);
+        current = currentView();
+        await navigation;
+        if (current() && !appStatus.textContent.trim()) {
+            setStatus(appStatus, nextPage === "groups" ? "Grupo criado."
+                : `Você entrou no grupo "${group.name}".`, "success");
+        }
     } catch (error) {
-        setStatus(appStatus, error.message, "danger");
+        if (current()) setStatus(appStatus, error.message, "danger");
     } finally {
-        setFormBusy(form, false);
+        if (current()) page.inert = false;
     }
 }
 
 async function handleFinancialSettings(event) {
     event.preventDefault();
-    const form = event.currentTarget;
-    setFormBusy(form, true);
-    try {
-        await api.groups.updateFinancialSettings(state.selectedGroupId, {
-            initialBalance: Number(byId("initial-balance").value),
-            initialBalanceDate: byId("initial-balance-date").value
-        });
-        await loadGroupManagementPage();
-        setStatus(appStatus, "Saldo inicial atualizado.", "success");
-    } catch (error) {
-        setStatus(appStatus, error.message, "danger");
-    } finally {
-        setFormBusy(form, false);
-    }
+    await updatePageData(() => api.groups.updateFinancialSettings(state.selectedGroupId, readOpeningBalances()),
+        loadGroupManagementPage, "Saldo inicial atualizado.");
 }
 
 async function handleInvitationCreate() {
+    const current = currentView();
     byId("invite-button").disabled = true;
     try {
         const invitation = await api.groups.createInvitation(state.selectedGroupId);
+        if (!current()) return;
         renderInvitation(invitation);
         setStatus(appStatus, "Código de convite criado. Compartilhe-o com os novos membros.", "success");
     } catch (error) {
-        setStatus(appStatus, error.message, "danger");
+        if (current()) setStatus(appStatus, error.message, "danger");
     } finally {
-        byId("invite-button").disabled = false;
+        if (current()) byId("invite-button").disabled = false;
     }
 }
 
@@ -1010,11 +1112,12 @@ function renderInvitation(invitation) {
     copy.type = "button";
     copy.textContent = "Copiar código";
     copy.addEventListener("click", async () => {
+        const current = currentView();
         try {
             await navigator.clipboard.writeText(invitation.code);
-            setStatus(appStatus, "Código copiado.", "success");
+            if (current()) setStatus(appStatus, "Código copiado.", "success");
         } catch (error) {
-            setStatus(appStatus, `Não foi possível copiar o código: ${error.message}`, "danger");
+            if (current()) setStatus(appStatus, `Não foi possível copiar o código: ${error.message}`, "danger");
         }
     });
     container.append(code, expiration, copy);
@@ -1048,149 +1151,46 @@ function renderUpcomingEvents(events, container) {
     }
 }
 
-function renderCompactExpenses(expenses, container) {
-    container.replaceChildren();
-    if (expenses.length === 0) {
-        appendEmptyRow(container, 4, "Nenhuma despesa cadastrada.");
-        return;
+function clearEntryData() {
+    state.entryMembers = [];
+    state.categories = [];
+    for (const [prefix, entry] of Object.entries(entryTypes)) {
+        state[entry.list] = [];
+        entry.reset();
+        byId(`${prefix}-owner`).replaceChildren();
+        byId(`${prefix}-category`).replaceChildren();
+        setControlsDisabled(byId(`${prefix}-form`), true);
+        byId(entry.body).replaceChildren();
     }
-
-    for (const expense of expenses) {
-        const row = document.createElement("tr");
-        appendCell(row, formatDate(expense.date));
-        appendCell(row, expense.description);
-        appendCell(row, expense.category);
-        appendCell(row, currency.format(expense.amount), "text-end text-nowrap");
-        container.append(row);
-    }
-}
-
-function renderCashflowChart(key, canvasId, periods) {
-    const labels = periods.map(period => formatMonth(period.month));
-    const datasets = [
-        {
-            label: "Receitas realizadas",
-            data: periods.map(period => period.realizedIncome),
-            backgroundColor: "#257b61"
-        },
-        {
-            label: "Receitas previstas",
-            data: periods.map(period => period.forecastIncome),
-            backgroundColor: "#9bcfb2"
-        },
-        {
-            label: "Despesas realizadas",
-            data: periods.map(period => period.realizedExpenses),
-            backgroundColor: "#bd5c50"
-        },
-        {
-            label: "Despesas previstas",
-            data: periods.map(period => period.forecastExpenses),
-            backgroundColor: "#edb5a5"
-        }
-    ];
-
-    replaceChart(key, canvasId, {
-        type: "bar",
-        data: { labels, datasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: "index", intersect: false },
-            scales: {
-                y: {
-                    ticks: {
-                        callback: value => currency.format(value)
-                    }
-                }
-            },
-            plugins: { tooltip: { callbacks: { label: item =>
-                `${item.dataset.label}: ${currency.format(item.raw)}` } } }
-        }
-    });
-}
-
-function renderBalanceChart(key, canvasId, periods) {
-    replaceChart(key, canvasId, {
-        type: "line",
-        data: {
-            labels: periods.map(period => formatMonth(period.month)),
-            datasets: [{
-                label: "Saldo projetado",
-                data: periods.map(period => period.projectedBalance),
-                borderColor: "#176b67",
-                backgroundColor: "rgb(23 107 103 / 12%)",
-                fill: true,
-                tension: 0.28,
-                pointRadius: 3
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: {
-                    ticks: {
-                        callback: value => currency.format(value)
-                    }
-                }
-            },
-            plugins: { tooltip: { callbacks: { label: item =>
-                `${item.dataset.label}: ${currency.format(item.raw)}` } } }
-        }
-    });
-}
-
-function renderCategoryChart(categories) {
-    const colors = ["#176b67", "#e7a54a", "#6d8ec7", "#bd5c50", "#5a9c7d", "#8b78b8"];
-    replaceChart("dashboard-category", "dashboard-category-chart", {
-        type: "doughnut",
-        data: {
-            labels: categories.map(item => item.category),
-            datasets: [{
-                data: categories.map(item => item.total),
-                backgroundColor: categories.map((_, index) => colors[index % colors.length]),
-                borderWidth: 0
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { tooltip: { callbacks: { label: item =>
-                `${item.label}: ${currency.format(item.raw)}` } } }
-        }
-    });
-}
-
-function replaceChart(key, canvasId, configuration) {
-    const ChartConstructor = globalThis.Chart;
-    if (!ChartConstructor) {
-        throw new Error("Não foi possível carregar o Chart.js. Verifique a conexão e tente novamente.");
-    }
-
-    state.charts[key]?.destroy();
-    state.charts[key] = new ChartConstructor(byId(canvasId), configuration);
-}
-
-function destroyCharts() {
-    for (const chart of Object.values(state.charts)) {
-        chart.destroy();
-    }
-    state.charts = {};
+    byId("expense-recurring").replaceChildren(createOption("", "Nenhuma"));
+    resetCategoryForm();
+    setControlsDisabled(byId("category-form"), true);
+    byId("category-rows").replaceChildren();
+    state.realizationIncome = null;
+    receiptVersion++;
+    if (realizationDialog.open) realizationDialog.close();
+    byId("realization-form").reset();
+    byId("realization-owner").replaceChildren();
+    byId("realization-category").replaceChildren();
+    byId("realization-history").replaceChildren();
+    byId("realization-income-title").textContent = "";
+    setStatus(byId("realization-status"), "");
+    byId("financial-settings-form").hidden = true;
+    byId("financial-settings-form").reset();
+    byId("member-balances").replaceChildren();
+    byId("invitation-result").replaceChildren();
+    byId("invite-button").hidden = true;
 }
 
 function clearPageData() {
-    destroyCharts();
-    byId("dashboard-group-name").textContent = "";
-    byId("dashboard-members").textContent = "-";
-    byId("dashboard-expenses").textContent = "-";
-    byId("dashboard-income").textContent = "-";
-    byId("dashboard-configured").textContent = "-";
-    byId("dashboard-projected").textContent = "-";
-    byId("dashboard-balance-date").textContent = "";
+    viewVersion++;
+    clearEntryData();
+    resetEventForm();
+    state.events = [];
+    setStatus(appStatus, "");
+    document.querySelectorAll("main section[data-page]").forEach(section => { section.inert = false; });
+    clearReports();
     byId("dashboard-upcoming").replaceChildren();
-    byId("dashboard-recent-expenses").replaceChildren();
-    byId("dashboard-disclaimer")?.remove();
     byId("group-details").textContent = "Carregando grupo...";
     byId("invitation-result").hidden = true;
     byId("members-group-name").textContent = "Veja quem compartilha este grupo.";
@@ -1283,14 +1283,6 @@ function toLocalDateTimeInput(value) {
     const date = new Date(value);
     date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
     return date.toISOString().slice(0, 16);
-}
-
-function formatMonth(value) {
-    return new Date(`${value}T00:00:00Z`).toLocaleDateString("pt-BR", {
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC"
-    });
 }
 
 function formatRecurrence(value) {

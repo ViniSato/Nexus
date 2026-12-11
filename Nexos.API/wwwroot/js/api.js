@@ -2,6 +2,9 @@ const ACCESS_TOKEN_KEY = "nexos.access-token";
 const EXPIRATION_KEY = "nexos.access-token-expires-at";
 
 let accessToken = null;
+const ledgerUpdates = typeof BroadcastChannel === "function" ? new BroadcastChannel("nexos.financial-updates") : null;
+const notifyLedgerChange = () => window.dispatchEvent(new Event("nexos:financial-change"));
+if (ledgerUpdates) ledgerUpdates.onmessage = notifyLedgerChange;
 
 export function restoreSession() {
     const storedToken = sessionStorage.getItem(ACCESS_TOKEN_KEY);
@@ -42,6 +45,7 @@ async function request(path, { method = "GET", body, anonymous = false } = {}) {
         headers.set("Authorization", `Bearer ${accessToken}`);
     }
 
+    const requestToken = accessToken;
     const response = await fetch(path, options);
     const responseText = response.status === 204 ? "" : await response.text();
     let responseBody = null;
@@ -55,7 +59,7 @@ async function request(path, { method = "GET", body, anonymous = false } = {}) {
     }
 
     if (!response.ok) {
-        if (response.status === 401 && !anonymous) {
+        if (response.status === 401 && !anonymous && requestToken && accessToken === requestToken) {
             clearSession();
             window.dispatchEvent(new Event("nexos:session-expired"));
         }
@@ -63,6 +67,10 @@ async function request(path, { method = "GET", body, anonymous = false } = {}) {
         throw new Error(getErrorMessage(responseBody, response.status));
     }
 
+    if (method !== "GET" && /^\/api\/(?:expenses|incomes|recurring-expenses|groups\/[^/]+\/(?:categories|financial-settings))(?:\/|$)/.test(path)) {
+        notifyLedgerChange();
+        ledgerUpdates?.postMessage("changed");
+    }
     return responseBody;
 }
 
@@ -142,6 +150,24 @@ export const api = {
             return request(`/api/groups/${segment(groupId)}/financial-settings`, {
                 method: "PUT",
                 body: requestBody
+            });
+        }
+    },
+    categories: {
+        list(groupId) {
+            return request(`/api/groups/${segment(groupId)}/categories`);
+        },
+        create(groupId, body) {
+            return request(`/api/groups/${segment(groupId)}/categories`, { method: "POST", body });
+        },
+        update(groupId, categoryId, body) {
+            return request(`/api/groups/${segment(groupId)}/categories/${segment(categoryId)}`, {
+                method: "PUT", body
+            });
+        },
+        delete(groupId, categoryId) {
+            return request(`/api/groups/${segment(groupId)}/categories/${segment(categoryId)}`, {
+                method: "DELETE"
             });
         }
     },
@@ -237,6 +263,9 @@ export const api = {
         }
     },
     financial: {
+        report(groupId, body) {
+            return request(`/api/groups/${segment(groupId)}/financial-report`, { method: "POST", body });
+        },
         projection(groupId, months) {
             return request(
                 `/api/financial-projection/${segment(groupId)}?months=${segment(months)}`);

@@ -4,7 +4,7 @@ using Nexos.Application.Validation;
 namespace Nexos.Application.FinancialPlanning;
 
 /// <summary>Dados para registrar o recebimento de uma ocorrência de receita.</summary>
-public sealed record CreateIncomeRealizationRequest
+public sealed record CreateIncomeRealizationRequest : ClassifiedFinancialRequest
 {
     public required DateOnly OccurrenceDate { get; init; }
 

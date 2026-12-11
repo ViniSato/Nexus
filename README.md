@@ -63,6 +63,19 @@ dotnet build Nexos.sln
 dotnet test Nexos.sln
 ```
 
+## Controle financeiro por grupo e por pessoa
+
+1. Em **Gerenciar grupo**, informe a data do saldo de referência, as parcelas individuais e a parcela compartilhada. O total é a soma dessas parcelas. No primeiro acesso após atualizar um grupo antigo, o saldo existente está na parcela comum, sem rateio presumido.
+2. Em **Despesas**, **Receitas** ou **Despesas recorrentes**, selecione a categoria do tipo correto e o responsável. **Compartilhada · grupo** significa que a movimentação pertence a todos. Receitas previstas não aumentam o caixa até registrar o recebimento; despesas só reduzem o caixa na data de pagamento.
+3. Use **Categorias** para criar ou renomear categorias do grupo. As 12 categorias de despesa e 7 de receita predefinidas não podem ser alteradas. Não é possível excluir uma personalizada em uso. Renomear mantém o vínculo por identificador, inclusive nos relatórios.
+4. No **Dashboard**, filtre por datas, categoria, pessoas ou somente compartilhadas. O saldo é calculado no fim da data “Até”. O resultado do período é o recebido menos o pago pelas datas efetivas. O histórico também identifica os lançamentos em aberto; limpe a data “De” para consultar todo o histórico até a data final. O comparativo separa o valor de cada pessoa da parcela comum.
+5. Em **Projeção financeira**, escolha 3, 6 ou 12 meses e, opcionalmente, simule variações percentuais nas receitas e despesas previstas. Ex.: `-10` em receitas e `5` em despesas. A tabela distingue o cenário do saldo base e sinaliza meses negativos. Zerar as variações restaura o cenário base. Nada é gravado pela simulação.
+6. **Baixar PDF** ou **Baixar Excel (.xlsx)** exporta os dados do resultado exibido, incluindo filtros, período, tabelas completas e gráficos. O histórico exportado não se limita às primeiras linhas da tela. Os geradores (pdfmake e ExcelJS) carregam sob demanda; a geração acontece no navegador, sem enviar os dados a um serviço de conversão.
+
+**Exemplo de compartilhamento:** uma conta de R$ 500,00 atribuída a todos aparece na consulta de Ana, na de Bruno e no consolidado. Selecionar Ana e Bruno não gera duas contas: soma R$ 500,00. Por isso, não some os totais de duas consultas individuais que incluem a parte comum; use o comparativo ou o consolidado.
+
+**Atualização de instalações existentes:** a migration `20261211203249_FinancialClassification` cria o catálogo por grupo, reaproveita as antigas categorias de despesa e mantém o responsável já conhecido das despesas. Receitas antigas ficam em “Outros” e conservam o criador; receitas e recorrências antigas sem titularidade explícita são compartilhadas. Revise as parcelas de saldo e os responsáveis depois de migrar. Antes de publicar, faça backup e teste a migration na base de desenvolvimento com uma conexão **direta**. A API não migra o banco automaticamente.
+
 ## Executar com Docker
 
 Defina as variáveis obrigatórias no PowerShell conforme a seção de configuração e, na raiz:

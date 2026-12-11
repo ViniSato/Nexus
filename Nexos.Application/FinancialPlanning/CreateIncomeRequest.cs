@@ -5,7 +5,7 @@ using Nexos.Domain.Enums;
 namespace Nexos.Application.FinancialPlanning;
 
 /// <summary>Dados para cadastrar uma receita prevista.</summary>
-public sealed record CreateIncomeRequest
+public sealed record CreateIncomeRequest : ClassifiedFinancialRequest
 {
     [Required]
     [StringLength(500)]

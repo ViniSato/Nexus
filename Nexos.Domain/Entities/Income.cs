@@ -14,6 +14,10 @@ public sealed class Income
 
     public Guid UserId { get; set; }
 
+    public Guid CategoryId { get; set; }
+
+    public Guid? OwnerUserId { get; set; }
+
     public Guid GroupId { get; set; }
 
     public RecurrencePeriod? RecurrencePeriod { get; set; }

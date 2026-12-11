@@ -18,7 +18,9 @@ public static class FinancialProjectionCalculator
         IReadOnlyCollection<Income> incomes,
         IReadOnlyCollection<IncomeRealization> incomeRealizations,
         IReadOnlyCollection<Expense> expenses,
-        IReadOnlyCollection<RecurringExpense> recurringExpenses)
+        IReadOnlyCollection<RecurringExpense> recurringExpenses,
+        IReadOnlyCollection<IncomeRealization>? allRealizations = null,
+        IReadOnlyCollection<Expense>? allExpenses = null)
     {
         if (months is not (3 or 6 or 12))
         {
@@ -40,11 +42,11 @@ public static class FinancialProjectionCalculator
                 .Sum(expense => expense.Amount);
 
         HashSet<(Guid IncomeId, DateOnly OccurrenceDate)> realizedIncomeOccurrences =
-            incomeRealizations
+            (allRealizations ?? incomeRealizations)
                 .Select(realization => (realization.IncomeId, realization.OccurrenceDate))
                 .ToHashSet();
         HashSet<(Guid RecurringExpenseId, DateOnly Date)> registeredRecurringExpenses =
-            expenses
+            (allExpenses ?? expenses)
                 .Where(expense => expense.RecurringExpenseId.HasValue)
                 .Select(expense => (expense.RecurringExpenseId!.Value, expense.Date))
                 .ToHashSet();
@@ -159,12 +161,12 @@ public static class FinancialProjectionCalculator
         return monthDifference >= 0
             && monthDifference % intervalMonths == 0
             && GetRecurringExpenseDate(
-                firstOccurrence.Year,
-                firstOccurrence.Month,
+                occurrenceDate.Year,
+                occurrenceDate.Month,
                 recurringExpense.DueDay) == occurrenceDate;
     }
 
-    private static IEnumerable<DateOnly> GetIncomeOccurrences(
+    public static IEnumerable<DateOnly> GetIncomeOccurrences(
         Income income,
         DateOnly from,
         DateOnly to)

@@ -10,4 +10,6 @@ public sealed record IncomeResponse(
     DateOnly ExpectedDate,
     Guid CreatedByUserId,
     Guid GroupId,
-    RecurrencePeriod? RecurrencePeriod);
+    RecurrencePeriod? RecurrencePeriod,
+    Guid CategoryId,
+    Guid? OwnerUserId);

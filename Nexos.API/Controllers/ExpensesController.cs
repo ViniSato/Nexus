@@ -141,6 +141,8 @@ public sealed class ExpensesController(IExpenseService expenseService) : Control
         error switch
         {
             ExpenseOperationError.NotFound or ExpenseOperationError.GroupNotFound => NotFound(),
+            ExpenseOperationError.InvalidCategory => Problem(statusCode: 400, title: "Selecione uma categoria de despesa do grupo."),
+            ExpenseOperationError.InvalidOwner => Problem(statusCode: 400, title: "O titular deve pertencer ao grupo."),
             ExpenseOperationError.ResponsibleUserNotMember =>
                 BadRequest(new ValidationProblemDetails(
                     new Dictionary<string, string[]>

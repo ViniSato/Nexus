@@ -10,6 +10,8 @@ public sealed class GroupMember
 
     public Guid UserId { get; set; }
 
+    public decimal OpeningBalance { get; set; }
+
     public GroupMemberRole Role { get; set; } = GroupMemberRole.Member;
 
     public Group Group { get; set; } = null!;

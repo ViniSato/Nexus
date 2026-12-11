@@ -18,6 +18,8 @@ public sealed class NexosDbContext : IdentityDbContext<ApplicationUser, Identity
 
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
 
+    public DbSet<FinancialCategory> FinancialCategories => Set<FinancialCategory>();
+
     public DbSet<GroupInvitation> GroupInvitations => Set<GroupInvitation>();
 
     public DbSet<Expense> Expenses => Set<Expense>();
@@ -57,6 +59,7 @@ public sealed class NexosDbContext : IdentityDbContext<ApplicationUser, Identity
                     "CK_group_members_role",
                     "\"Role\" IN ('Member', 'Administrator')"));
             entity.HasKey(member => member.Id);
+            entity.Property(member => member.OpeningBalance).HasPrecision(18, 2).HasDefaultValue(0m);
             entity.Property(member => member.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
             entity.HasIndex(member => new { member.GroupId, member.UserId }).IsUnique();
             entity.HasIndex(member => member.UserId);
@@ -68,6 +71,22 @@ public sealed class NexosDbContext : IdentityDbContext<ApplicationUser, Identity
                 .WithMany()
                 .HasForeignKey(member => member.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<FinancialCategory>(entity =>
+        {
+            entity.ToTable("financial_categories", table =>
+            {
+                table.HasCheckConstraint("CK_financial_categories_kind", "\"Kind\" IN ('Expense', 'Income')");
+                table.HasCheckConstraint("CK_financial_categories_name", "length(trim(\"Name\")) > 0");
+            });
+            entity.Property(category => category.Name).HasMaxLength(100).IsRequired();
+            entity.Property(category => category.NormalizedName).HasMaxLength(100).IsRequired();
+            entity.Property(category => category.Kind).HasConversion<string>().HasMaxLength(10);
+            entity.HasIndex(category => new { category.GroupId, category.Kind, category.NormalizedName })
+                .IsUnique();
+            entity.HasOne<Group>().WithMany().HasForeignKey(category => category.GroupId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<GroupInvitation>(entity =>
@@ -98,6 +117,10 @@ public sealed class NexosDbContext : IdentityDbContext<ApplicationUser, Identity
             entity.ToTable("expenses", table =>
                 table.HasCheckConstraint("CK_expenses_amount_positive", "\"Amount\" > 0"));
             entity.HasKey(expense => expense.Id);
+            entity.HasOne<FinancialCategory>().WithMany().HasForeignKey(expense => expense.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(expense => expense.OwnerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.Property(expense => expense.Description).HasMaxLength(500).IsRequired();
             entity.Property(expense => expense.Amount).HasPrecision(18, 2).IsRequired();
             entity.Property(expense => expense.Category).HasMaxLength(100).IsRequired();
@@ -151,6 +174,10 @@ public sealed class NexosDbContext : IdentityDbContext<ApplicationUser, Identity
                     "\"RecurrencePeriod\" IS NULL OR \"RecurrencePeriod\" IN ('Monthly', 'Quarterly', 'Yearly')");
             });
             entity.HasKey(income => income.Id);
+            entity.HasOne<FinancialCategory>().WithMany().HasForeignKey(income => income.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(income => income.OwnerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.Property(income => income.Description).HasMaxLength(500).IsRequired();
             entity.Property(income => income.Amount).HasPrecision(18, 2).IsRequired();
             entity.Property(income => income.ExpectedDate).IsRequired();
@@ -180,6 +207,10 @@ public sealed class NexosDbContext : IdentityDbContext<ApplicationUser, Identity
                     "\"RecurrencePeriod\" IN ('Monthly', 'Quarterly', 'Yearly')");
             });
             entity.HasKey(expense => expense.Id);
+            entity.HasOne<FinancialCategory>().WithMany().HasForeignKey(expense => expense.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(expense => expense.OwnerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.Property(expense => expense.Description).HasMaxLength(500).IsRequired();
             entity.Property(expense => expense.Amount).HasPrecision(18, 2).IsRequired();
             entity.Property(expense => expense.Category).HasMaxLength(100).IsRequired();
@@ -204,6 +235,11 @@ public sealed class NexosDbContext : IdentityDbContext<ApplicationUser, Identity
                     "CK_income_realizations_amount_positive",
                     "\"Amount\" > 0"));
             entity.HasKey(realization => realization.Id);
+            entity.Property(realization => realization.Description).HasMaxLength(500).IsRequired();
+            entity.HasOne<FinancialCategory>().WithMany().HasForeignKey(realization => realization.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(realization => realization.OwnerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.Property(realization => realization.OccurrenceDate).IsRequired();
             entity.Property(realization => realization.ReceivedDate).IsRequired();
             entity.Property(realization => realization.Amount).HasPrecision(18, 2).IsRequired();

@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Nexos.Application.Expenses;
 using Nexos.Application.FinancialPlanning;
 using Nexos.Domain.Entities;
+using Nexos.Domain.Enums;
+using Nexos.Infrastructure.Categories;
 using Nexos.Infrastructure.Persistence;
 
 namespace Nexos.Infrastructure.Expenses;
@@ -19,21 +21,25 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
                 ExpenseOperationError.InvalidPaidDate);
         }
 
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, currentUserId, FinancialResource.Group, request.GroupId, cancellationToken);
         if (!await IsGroupMemberAsync(currentUserId, request.GroupId, cancellationToken))
         {
             return ExpenseOperationResult<ExpenseResponse>.Failure(
                 ExpenseOperationError.GroupNotFound);
         }
 
-        if (request.ResponsibleUserId != currentUserId
-            && !await IsGroupMemberAsync(
-                request.ResponsibleUserId,
-                request.GroupId,
-                cancellationToken))
+        if (request.ResponsibleUserId is Guid responsible && responsible != currentUserId
+            && !await IsGroupMemberAsync(responsible, request.GroupId, cancellationToken))
         {
             return ExpenseOperationResult<ExpenseResponse>.Failure(
                 ExpenseOperationError.ResponsibleUserNotMember);
         }
+
+        Guid? owner = request.HasOwnerUserId ? request.OwnerUserId : request.ResponsibleUserId;
+        if (owner.HasValue && owner != currentUserId && owner != request.ResponsibleUserId
+            && !await IsGroupMemberAsync(owner.Value, request.GroupId, cancellationToken))
+            return ExpenseOperationResult<ExpenseResponse>.Failure(ExpenseOperationError.InvalidOwner);
 
         ExpenseOperationError? recurringExpenseError = await ValidateRecurringExpenseAsync(
             request.RecurringExpenseId,
@@ -46,20 +52,28 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
             return ExpenseOperationResult<ExpenseResponse>.Failure(recurringExpenseError.Value);
         }
 
+        var category = await FinancialClassification.ResolveAsync(dbContext, request.GroupId,
+            FinancialCategoryKind.Expense, request.CategoryId, request.Category, cancellationToken);
+        if (category is null)
+            return ExpenseOperationResult<ExpenseResponse>.Failure(ExpenseOperationError.InvalidCategory);
+
         Expense expense = new()
         {
             Description = request.Description.Trim(),
             Amount = request.Amount,
-            Category = request.Category.Trim(),
+            Category = category.Name,
+            CategoryId = category.Id,
+            OwnerUserId = owner,
             Date = request.Date,
             PaidDate = request.PaidDate,
             RecurringExpenseId = request.RecurringExpenseId,
-            UserId = request.ResponsibleUserId,
+            UserId = request.ResponsibleUserId ?? owner ?? currentUserId,
             GroupId = request.GroupId
         };
 
         dbContext.Expenses.Add(expense);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return ExpenseOperationResult<ExpenseResponse>.Success(ToResponse(expense));
     }
@@ -81,7 +95,9 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
                 expense.UserId,
                 expense.GroupId,
                 expense.PaidDate,
-                expense.RecurringExpenseId))
+                expense.RecurringExpenseId,
+                expense.CategoryId,
+                expense.OwnerUserId))
             .ToArrayAsync(cancellationToken);
     }
 
@@ -102,7 +118,9 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
                 expense.UserId,
                 expense.GroupId,
                 expense.PaidDate,
-                expense.RecurringExpenseId))
+                expense.RecurringExpenseId,
+                expense.CategoryId,
+                expense.OwnerUserId))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -112,6 +130,8 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
         UpdateExpenseRequest request,
         CancellationToken cancellationToken)
     {
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, currentUserId, FinancialResource.Expense, expenseId, cancellationToken);
         Expense? expense = await GetVisibleExpenses(currentUserId)
             .SingleOrDefaultAsync(candidate => candidate.Id == expenseId, cancellationToken);
 
@@ -126,17 +146,21 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
                 ExpenseOperationError.InvalidPaidDate);
         }
 
-        if (request.ResponsibleUserId != currentUserId
-            && !await IsGroupMemberAsync(
-                request.ResponsibleUserId,
-                expense.GroupId,
-                cancellationToken))
+        if (request.ResponsibleUserId is Guid responsible && responsible != currentUserId
+            && !await IsGroupMemberAsync(responsible, expense.GroupId, cancellationToken))
         {
             return ExpenseOperationResult<ExpenseResponse>.Failure(
                 ExpenseOperationError.ResponsibleUserNotMember);
         }
 
-        Guid? recurringExpenseId = request.RecurringExpenseId ?? expense.RecurringExpenseId;
+        Guid? owner = request.HasOwnerUserId ? request.OwnerUserId
+            : request.ResponsibleUserId.HasValue && request.ResponsibleUserId != expense.UserId
+                ? request.ResponsibleUserId : expense.OwnerUserId;
+        if (owner.HasValue && owner != currentUserId && owner != request.ResponsibleUserId
+            && !await IsGroupMemberAsync(owner.Value, expense.GroupId, cancellationToken))
+            return ExpenseOperationResult<ExpenseResponse>.Failure(ExpenseOperationError.InvalidOwner);
+
+        Guid? recurringExpenseId = request.HasRecurringExpenseId ? request.RecurringExpenseId : expense.RecurringExpenseId;
         ExpenseOperationError? recurringExpenseError = await ValidateRecurringExpenseAsync(
             recurringExpenseId,
             expense.GroupId,
@@ -148,15 +172,23 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
             return ExpenseOperationResult<ExpenseResponse>.Failure(recurringExpenseError.Value);
         }
 
+        var category = await FinancialClassification.ResolveAsync(dbContext, expense.GroupId, FinancialCategoryKind.Expense,
+            request.CategoryId ?? (request.Category is null ? expense.CategoryId : null), request.Category, cancellationToken);
+        if (category is null)
+            return ExpenseOperationResult<ExpenseResponse>.Failure(ExpenseOperationError.InvalidCategory);
+
         expense.Description = request.Description.Trim();
         expense.Amount = request.Amount;
-        expense.Category = request.Category.Trim();
+        expense.Category = category.Name;
+        expense.CategoryId = category.Id;
+        expense.OwnerUserId = owner;
         expense.Date = request.Date;
-        expense.PaidDate = request.PaidDate ?? expense.PaidDate;
+        expense.PaidDate = request.HasPaidDate ? request.PaidDate : expense.PaidDate;
         expense.RecurringExpenseId = recurringExpenseId;
-        expense.UserId = request.ResponsibleUserId;
+        expense.UserId = request.ResponsibleUserId ?? owner ?? expense.UserId;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return ExpenseOperationResult<ExpenseResponse>.Success(ToResponse(expense));
     }
@@ -166,6 +198,8 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
         Guid expenseId,
         CancellationToken cancellationToken)
     {
+        await using var tx = await FinancialWrite.BeginAsync(
+            dbContext, currentUserId, FinancialResource.Expense, expenseId, cancellationToken);
         Expense? expense = await GetVisibleExpenses(currentUserId)
             .SingleOrDefaultAsync(candidate => candidate.Id == expenseId, cancellationToken);
 
@@ -176,6 +210,7 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
 
         dbContext.Expenses.Remove(expense);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         return ExpenseOperationResult<bool>.Success(true);
     }
@@ -315,5 +350,7 @@ public sealed class ExpenseService(NexosDbContext dbContext) : IExpenseService
             expense.UserId,
             expense.GroupId,
             expense.PaidDate,
-            expense.RecurringExpenseId);
+            expense.RecurringExpenseId,
+            expense.CategoryId,
+            expense.OwnerUserId);
 }

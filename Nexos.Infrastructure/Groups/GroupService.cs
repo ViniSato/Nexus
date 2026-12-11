@@ -34,9 +34,11 @@ public sealed class GroupService(NexosDbContext dbContext) : IGroupService
 
         dbContext.Groups.Add(group);
         dbContext.GroupMembers.Add(administrator);
+        dbContext.FinancialCategories.AddRange(FinancialCategory.CreatePresets(group.Id));
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return ToGroupResponse(group, administrator.Role);
+        return new GroupResponse(group.Id, group.Name, group.CreatedAt, group.InitialBalance,
+            administrator.Role, group.InitialBalanceDate, group.InitialBalance);
     }
 
     public async Task<IReadOnlyList<GroupResponse>> GetForUserAsync(
@@ -52,7 +54,9 @@ public sealed class GroupService(NexosDbContext dbContext) : IGroupService
                 member.Group.Name,
                 member.Group.CreatedAt,
                 member.Group.InitialBalance,
-                member.Role))
+                member.Role,
+                member.Group.InitialBalanceDate,
+                member.Group.InitialBalance - member.Group.Members.Sum(m => m.OpeningBalance)))
             .ToArrayAsync(cancellationToken);
     }
 
@@ -69,7 +73,9 @@ public sealed class GroupService(NexosDbContext dbContext) : IGroupService
                 member.Group.Name,
                 member.Group.CreatedAt,
                 member.Group.InitialBalance,
-                member.Role))
+                member.Role,
+                member.Group.InitialBalanceDate,
+                member.Group.InitialBalance - member.Group.Members.Sum(m => m.OpeningBalance)))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -96,10 +102,11 @@ public sealed class GroupService(NexosDbContext dbContext) : IGroupService
                 dbContext.Users.AsNoTracking(),
                 member => member.UserId,
                 user => user.Id,
-                (member, user) => new { user.Name, member.Role })
+                (member, user) => new { member.UserId, user.Name, member.Role, member.OpeningBalance })
             .OrderBy(member => member.Name)
             .ThenBy(member => member.Role)
-            .Select(member => new GroupMemberResponse(member.Name, member.Role))
+            .ThenBy(member => member.UserId)
+            .Select(member => new GroupMemberResponse(member.Name, member.Role, member.UserId, member.OpeningBalance))
             .ToArrayAsync(cancellationToken);
     }
 
@@ -202,16 +209,8 @@ public sealed class GroupService(NexosDbContext dbContext) : IGroupService
         }
 
         return GroupOperationResult<GroupResponse>.Success(
-            new GroupResponse(
-                invitation.GroupId,
-                invitation.Group.Name,
-                invitation.Group.CreatedAt,
-                invitation.Group.InitialBalance,
-                member.Role));
+            (await GetByIdForUserAsync(userId, invitation.GroupId, cancellationToken))!);
     }
-
-    private static GroupResponse ToGroupResponse(Group group, GroupMemberRole role) =>
-        new(group.Id, group.Name, group.CreatedAt, group.InitialBalance, role);
 
     private static string HashCode(string code) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));

@@ -11,4 +11,17 @@ public sealed record UpdateFinancialSettingsRequest
 
     [Required]
     public required DateOnly InitialBalanceDate { get; init; }
+
+    public IReadOnlyList<MemberOpeningBalance>? MemberBalances { get; init; }
+
+    public decimal? SharedOpeningBalance { get; init; }
+}
+
+/// <summary>Parcela individual do saldo ao fim da data de referência.</summary>
+public sealed record MemberOpeningBalance
+{
+    public required Guid UserId { get; init; }
+
+    [FinancialBalance]
+    public required decimal Amount { get; init; }
 }

@@ -345,6 +345,21 @@ body {
     text-align: center;
 }
 
+.report-filters, .report-metrics, .report-graphs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 1rem;
+}
+
+.report-filters { align-items: end; }
+.report-filters > label { font-size: .9rem; font-weight: 600; }
+.report-member-picker { grid-column: 1 / -1; }
+.report-check { display: inline-flex; align-items: center; gap: .45rem; margin: 0 1rem .35rem 0; }
+.report-graphs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.report-chart { position: relative; height: 15rem; }
+.report-output, .report-graphs > article { min-width: 0; }
+.sidebar { overflow-y: auto; }
+
 .page-status:empty {
     display: none;
 }

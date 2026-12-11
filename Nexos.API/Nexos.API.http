@@ -7,6 +7,45 @@
 @eventId = replace-with-event-id
 @incomeId = replace-with-income-id
 @recurringExpenseId = replace-with-recurring-expense-id
+@categoryId = replace-with-category-id
+
+### Categorias do grupo
+GET {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/categories
+Authorization: Bearer {{accessToken}}
+
+###
+POST {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/categories
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "kind": "Expense", "name": "Jardinagem" }
+
+###
+PUT {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/categories/{{categoryId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "name": "Jardim" }
+
+###
+DELETE {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/categories/{{categoryId}}
+Authorization: Bearer {{accessToken}}
+
+### Caixa de uma pessoa, incluindo a parcela compartilhada uma única vez
+POST {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/financial-report
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "scope": "Selected", "memberIds": ["{{responsibleUserId}}"] }
+
+### Simulação sem persistir alterações
+POST {{Nexos.API_HostAddress}}/api/groups/{{groupId}}/financial-report
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "scope": "Shared", "projection": true, "months": 3, "incomeChangePercent": -10, "expenseChangePercent": 5 }
+
+###
 
 GET {{Nexos.API_HostAddress}}/api/health
 Accept: application/json

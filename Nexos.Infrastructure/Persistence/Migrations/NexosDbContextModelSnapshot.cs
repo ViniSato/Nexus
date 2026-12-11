@@ -206,6 +206,9 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
@@ -215,6 +218,9 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)");
 
                     b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OwnerUserId")
                         .HasColumnType("uuid");
 
                     b.Property<DateOnly?>("PaidDate")
@@ -228,6 +234,10 @@ namespace Nexos.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("OwnerUserId");
+
                     b.HasIndex("UserId");
 
                     b.HasIndex("GroupId", "Date");
@@ -238,6 +248,46 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                     b.ToTable("expenses", null, t =>
                         {
                             t.HasCheckConstraint("CK_expenses_amount_positive", "\"Amount\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Nexos.Domain.Entities.FinancialCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsPredefined")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "Kind", "NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("financial_categories", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_financial_categories_kind", "\"Kind\" IN ('Expense', 'Income')");
+
+                            t.HasCheckConstraint("CK_financial_categories_name", "length(trim(\"Name\")) > 0");
                         });
                 });
 
@@ -321,6 +371,12 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("OpeningBalance")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -352,6 +408,9 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -363,6 +422,9 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("RecurrencePeriod")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -371,6 +433,10 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("OwnerUserId");
 
                     b.HasIndex("UserId");
 
@@ -394,16 +460,31 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<Guid>("IncomeId")
                         .HasColumnType("uuid");
 
                     b.Property<DateOnly>("OccurrenceDate")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateOnly>("ReceivedDate")
                         .HasColumnType("date");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("OwnerUserId");
 
                     b.HasIndex("ReceivedDate");
 
@@ -431,6 +512,9 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -445,6 +529,9 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("RecurrencePeriod")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -454,6 +541,10 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                         .HasColumnType("date");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("OwnerUserId");
 
                     b.HasIndex("GroupId", "IsActive");
 
@@ -607,11 +698,22 @@ namespace Nexos.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Nexos.Domain.Entities.Expense", b =>
                 {
+                    b.HasOne("Nexos.Domain.Entities.FinancialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Nexos.Domain.Entities.Group", "Group")
                         .WithMany("Expenses")
                         .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Nexos.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Nexos.Domain.Entities.RecurringExpense", null)
                         .WithMany()
@@ -625,6 +727,15 @@ namespace Nexos.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Nexos.Domain.Entities.FinancialCategory", b =>
+                {
+                    b.HasOne("Nexos.Domain.Entities.Group", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Nexos.Domain.Entities.GroupInvitation", b =>
@@ -663,11 +774,22 @@ namespace Nexos.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Nexos.Domain.Entities.Income", b =>
                 {
+                    b.HasOne("Nexos.Domain.Entities.FinancialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Nexos.Domain.Entities.Group", "Group")
                         .WithMany("Incomes")
                         .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Nexos.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Nexos.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
@@ -680,22 +802,44 @@ namespace Nexos.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Nexos.Domain.Entities.IncomeRealization", b =>
                 {
+                    b.HasOne("Nexos.Domain.Entities.FinancialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Nexos.Domain.Entities.Income", "Income")
                         .WithMany()
                         .HasForeignKey("IncomeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Nexos.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Income");
                 });
 
             modelBuilder.Entity("Nexos.Domain.Entities.RecurringExpense", b =>
                 {
+                    b.HasOne("Nexos.Domain.Entities.FinancialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Nexos.Domain.Entities.Group", "Group")
                         .WithMany("RecurringExpenses")
                         .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Nexos.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Group");
                 });

@@ -5,7 +5,7 @@ using Nexos.Domain.Enums;
 namespace Nexos.Application.FinancialPlanning;
 
 /// <summary>Dados para atualizar uma despesa recorrente.</summary>
-public sealed record UpdateRecurringExpenseRequest
+public sealed record UpdateRecurringExpenseRequest : ClassifiedFinancialRequest
 {
     [Required]
     [StringLength(500)]
@@ -14,9 +14,8 @@ public sealed record UpdateRecurringExpenseRequest
     [PositiveMoneyAmount]
     public required decimal Amount { get; init; }
 
-    [Required]
     [StringLength(100)]
-    public required string Category { get; init; }
+    public string? Category { get; init; }
 
     [Range(1, 31)]
     public required int DueDay { get; init; }

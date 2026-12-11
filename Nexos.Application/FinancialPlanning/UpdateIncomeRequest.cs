@@ -5,7 +5,7 @@ using Nexos.Domain.Enums;
 namespace Nexos.Application.FinancialPlanning;
 
 /// <summary>Dados para atualizar uma receita prevista.</summary>
-public sealed record UpdateIncomeRequest
+public sealed record UpdateIncomeRequest : ClassifiedFinancialRequest
 {
     [Required]
     [StringLength(500)]

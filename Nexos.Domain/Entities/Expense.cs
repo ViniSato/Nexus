@@ -10,6 +10,10 @@ public sealed class Expense
 
     public string Category { get; set; } = string.Empty;
 
+    public Guid CategoryId { get; set; }
+
+    public Guid? OwnerUserId { get; set; }
+
     public DateOnly Date { get; set; }
 
     public DateOnly? PaidDate { get; set; }
