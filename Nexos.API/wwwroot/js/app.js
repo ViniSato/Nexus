@@ -1,5 +1,6 @@
 import { api, clearSession, restoreSession } from "./api.js";
 import { clearReports, loadReport } from "./financial-reports.js";
+import { clearRegionLoads, showLoadError, whileUpdating } from "./region-loading.js";
 import {
     badge, entryOwnerLabel, fillEntryChoices, readEntryChoices, readOpeningBalances,
     selectEntryChoices, showOpeningBalances, updateOpeningTotal
@@ -56,6 +57,7 @@ const realizationDialog = byId("realization-dialog");
 let viewVersion = 0;
 let dataLoadVersion = 0;
 let receiptVersion = 0;
+let upcomingVersion = 0;
 let loadingSection = null;
 let progressTimer;
 
@@ -313,6 +315,7 @@ async function navigateTo(page) {
     }
 
     viewVersion++;
+    clearRegionLoads();
     state.activePage = page;
     byId("active-page-title").textContent = pageTitles[page];
     document.querySelectorAll("main section[data-page]").forEach(section => {
@@ -335,17 +338,15 @@ async function navigateTo(page) {
 function stopViewLoading() {
     clearTimeout(progressTimer);
     loadingSection?.removeAttribute("aria-busy");
-    loadingSection?.classList.remove("view-opening");
     loadingSection = null;
     viewProgress.replaceChildren();
 }
 
-function startViewLoading(page, entering) {
+function startViewLoading(page) {
     const alreadyVisible = viewProgress.hasChildNodes();
     stopViewLoading();
     loadingSection = document.querySelector(`main section[data-page="${page}"]`);
     loadingSection.setAttribute("aria-busy", "true");
-    loadingSection.classList.toggle("view-opening", entering);
     const show = () => setStatus(viewProgress, `Carregando: ${pageTitles[page]}…`, "loading");
     if (alreadyVisible) show();
     else progressTimer = setTimeout(show, 120);
@@ -353,14 +354,19 @@ function startViewLoading(page, entering) {
 
 let refreshVersion = 0;
 let reportTimer;
-function revalidateReport() {
+function revalidateReport(event) {
     clearTimeout(reportTimer);
     reportTimer = setTimeout(() => {
-        if (!document.hidden && state.user && state.selectedGroupId && ["dashboard", "projection"].includes(state.activePage))
-            refreshActivePage({ background: true });
+        if (document.hidden || !state.user || !state.selectedGroupId || !["dashboard", "projection"].includes(state.activePage)) return;
+        if (event?.type === "nexos:financial-change") refreshReport(true);
+        else refreshActivePage({ background: true });
     }, 150);
 }
 window.addEventListener("nexos:financial-change", revalidateReport);
+window.addEventListener("nexos:events-change", () => {
+    if (!document.hidden && state.user && state.selectedGroupId && state.activePage === "dashboard")
+        loadUpcomingEvents();
+});
 document.addEventListener("visibilitychange", revalidateReport);
 window.setInterval(revalidateReport, 60000);
 
@@ -378,22 +384,16 @@ async function refreshActivePage({ entering = false, background = false } = {}) 
 
     if (!background) {
         setStatus(appStatus, "");
-        startViewLoading(page, entering);
+        if (entering && page !== "dashboard" && page !== "projection") startViewLoading(page);
+        else stopViewLoading();
     }
-    const reload = () => refreshActivePage();
     try {
         const loaders = {
-            dashboard: async () => {
-                const [, events] = await Promise.all([
-                    loadReport(groupId, false, reload, current),
-                    api.events.upcoming(groupId)
-                ]);
-                if (current()) renderUpcomingEvents(events.slice(0, 5), byId("dashboard-upcoming"));
-            },
+            dashboard: () => Promise.all([refreshReport(background), loadUpcomingEvents(background)]),
             expenses: loadExpensesPage,
             incomes: loadIncomesPage,
             "recurring-expenses": loadRecurringExpensesPage,
-            projection: () => loadReport(groupId, true, reload, current),
+            projection: () => refreshReport(background),
             events: loadEventsPage,
             categories: loadCategoriesPage,
             groups: loadGroupManagementPage,
@@ -405,6 +405,27 @@ async function refreshActivePage({ entering = false, background = false } = {}) 
         if (current()) setStatus(appStatus, error.message, "danger");
     } finally {
         if (!background && current()) stopViewLoading();
+    }
+}
+
+function refreshReport(background = false) {
+    return loadReport(state.selectedGroupId, state.activePage === "projection",
+        () => refreshReport(), currentView(), background);
+}
+
+async function loadUpcomingEvents(background = false) {
+    const list = byId("dashboard-upcoming");
+    if (background && list.getAttribute("aria-busy") === "true") return;
+    const view = currentView();
+    const version = ++upcomingVersion;
+    const current = () => view() && version === upcomingVersion;
+    try {
+        const events = await whileUpdating(list, "Atualizando próximos compromissos…",
+            api.events.upcoming(state.selectedGroupId));
+        if (current()) renderUpcomingEvents(events.slice(0, 5), list);
+    } catch (error) {
+        if (current()) showLoadError(list, "Não foi possível carregar os próximos compromissos.", error,
+            () => loadUpcomingEvents());
     }
 }
 
@@ -427,10 +448,11 @@ async function loadEntryPage(prefix) {
     setControlsDisabled(form, true);
     setTableMessage(entry.body, entry.columns, "Carregando lançamentos...");
     try {
-        const [items, categories, members, recurring] = await Promise.all([
+        const [items, categories, members, recurring] = await whileUpdating(
+            byId(entry.body).closest(".table-responsive"), "Atualizando lançamentos…", Promise.all([
             api[entry.list].list(), api.categories.list(groupId), api.groups.members(groupId),
             prefix === "expense" ? api.recurringExpenses.list() : []
-        ]);
+        ]));
         if (!current()) return;
         state[entry.list] = items.filter(item => item.groupId === groupId);
         state.entryMembers = members;
@@ -670,11 +692,12 @@ async function openRealizations(income) {
     byId("realization-date").value = todayUtc();
     byId("realization-date").max = todayUtc();
     byId("realization-amount").value = income.amount;
-    setStatus(byId("realization-status"), "Carregando recebimentos...", "loading");
+    setStatus(byId("realization-status"), "");
     realizationDialog.showModal();
 
     try {
-        const realizations = await api.incomes.realizations(income.id);
+        const realizations = await whileUpdating(byId("realization-history"), "Carregando recebimentos…",
+            api.incomes.realizations(income.id));
         if (!current() || version !== receiptVersion || !realizationDialog.open) return;
         renderRealizationHistory(realizations);
         const received = !income.recurrencePeriod && realizations.length > 0;
@@ -746,7 +769,8 @@ async function handleIncomeRealization(event) {
         });
         if (!current()) return;
         registered = true;
-        const realizations = await api.incomes.realizations(income.id);
+        const realizations = await whileUpdating(byId("realization-history"), "Atualizando recebimentos…",
+            api.incomes.realizations(income.id));
         if (!current()) return;
         renderRealizationHistory(realizations);
         setStatus(byId("realization-status"), "Recebimento registrado.", "success");
@@ -844,7 +868,8 @@ function resetRecurringExpenseForm() {
 async function loadEventsPage() {
     const current = currentLoad();
     const groupId = state.selectedGroupId;
-    const events = await api.events.list();
+    const events = await whileUpdating(byId("events-rows").closest(".table-responsive"),
+        "Atualizando agenda…", api.events.list());
     if (!current()) return;
     state.events = events
         .filter(calendarEvent => calendarEvent.groupId === groupId)
@@ -962,7 +987,8 @@ async function loadCategoriesPage() {
     setControlsDisabled(form, true);
     setTableMessage("category-rows", 4, "Carregando categorias...");
     try {
-        const categories = await api.categories.list(state.selectedGroupId);
+        const categories = await whileUpdating(byId("category-rows").closest(".table-responsive"),
+            "Atualizando categorias…", api.categories.list(state.selectedGroupId));
         if (!current()) return;
         state.categories = categories;
         const body = byId("category-rows");
@@ -1032,9 +1058,10 @@ async function loadGroupManagementPage() {
         return;
     }
 
-    byId("group-details").textContent = "Carregando grupo...";
+    byId("group-details").replaceChildren();
     try {
-        const [group, members] = await Promise.all([api.groups.get(groupId), api.groups.members(groupId)]);
+        const [group, members] = await whileUpdating(byId("group-details"), "Carregando grupo…",
+            Promise.all([api.groups.get(groupId), api.groups.members(groupId)]));
         if (!current()) return;
         byId("group-details").textContent =
             `${group.name} · ${members.length} ${members.length === 1 ? "integrante" : "integrantes"} · Seu papel: ${formatRole(group.memberRole)}.`;
@@ -1054,10 +1081,10 @@ async function loadGroupMembersPage() {
     const groupId = state.selectedGroupId;
     const list = byId("group-members-list");
     list.replaceChildren();
-    byId("members-summary").textContent = "Carregando integrantes...";
+    byId("members-summary").textContent = "";
     let members;
     try {
-        members = await api.groups.members(groupId);
+        members = await whileUpdating(list, "Carregando integrantes…", api.groups.members(groupId));
         if (!current()) return;
     } catch (error) {
         if (!current()) return;
@@ -1251,6 +1278,7 @@ function clearEntryData() {
 
 function clearPageData() {
     viewVersion++;
+    clearRegionLoads();
     stopViewLoading();
     clearEntryData();
     resetEventForm();

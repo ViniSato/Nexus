@@ -1,5 +1,7 @@
 import { api } from "./api.js";
 import { downloadPdf, downloadWorkbook, formatCell, reportTable } from "./report-export.js";
+import { showLoadError, stopRegionLoad, whileUpdating } from "./region-loading.js";
+import { loadScript } from "./script-loader.js";
 
 const kindName = kind => kind === "Income" ? "Receita" : "Despesa";
 const green = "#22745b", red = "#b54b43", blue = "#365a9e", teal = "#176b67";
@@ -160,7 +162,7 @@ function draw(root, model) {
             try {
                 const rendered = charts.get(root) || [];
                 if (rendered.length < model.graphs.filter(g => g.data.labels.length).length)
-                    throw new Error("Gráficos indisponíveis. Recarregue a página antes de exportar.");
+                    throw new Error("Aguarde o carregamento dos gráficos antes de exportar. Se algum falhou, tente novamente nesse gráfico.");
                 const images = rendered.map(x => ({ title: x.title, data: x.chart.toBase64Image() }));
                 await action(model, images);
             } catch (e) { error.textContent = e.message; }
@@ -191,17 +193,30 @@ function draw(root, model) {
         gallery.append(panel);
         panel.append(node("h2", config.title, "h6"));
         if (!config.data.labels.length) { panel.append(node("p", "Sem dados neste período.", "text-body-secondary")); continue; }
-        if (!globalThis.Chart) { panel.append(node("p", "Gráfico indisponível. Consulte os valores na tabela.")); continue; }
         const frame = node("div", null, "report-chart");
-        const canvas = node("canvas");
-        canvas.setAttribute("aria-label", config.title);
-        canvas.setAttribute("role", "img");
-        frame.append(canvas); panel.append(frame);
-        const chart = new globalThis.Chart(canvas, { type: config.type, data: config.data, options: {
-            responsive: true, maintainAspectRatio: false, animation: false,
-            scales: { y: { ticks: { callback: n => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) } } }
-        } });
-        rendered.push({ title: config.title, chart });
+        panel.append(frame);
+        const drawChart = async () => {
+            try {
+                if (!globalThis.Chart) {
+                    await whileUpdating(frame, "Carregando gráfico…", loadScript("chart.js@4.4.7/dist/chart.umd.min.js",
+                        "sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"));
+                }
+                if (charts.get(root) !== rendered) return;
+                const canvas = node("canvas");
+                canvas.setAttribute("aria-label", config.title);
+                canvas.setAttribute("role", "img");
+                frame.replaceChildren(canvas);
+                const chart = new globalThis.Chart(canvas, { type: config.type, data: config.data, options: {
+                    responsive: true, maintainAspectRatio: false, animation: false,
+                    scales: { y: { ticks: { callback: n => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) } } }
+                } });
+                rendered.push({ title: config.title, chart });
+            } catch (error) {
+                if (charts.get(root) === rendered)
+                    showLoadError(frame, "Gráfico indisponível. Os valores estão na tabela.", error, drawChart);
+            }
+        };
+        drawChart();
     }
     for (const sheet of model.sheets.filter(s => s !== summary)) {
         const secondary = ["Categorias", "Evolução"].includes(sheet.title);
@@ -222,16 +237,19 @@ function draw(root, model) {
     }
 }
 
-export async function loadReport(groupId, projection, reload, current) {
+export async function loadReport(groupId, projection, reload, current, background = false) {
     if (group !== groupId) { clearReports(); group = groupId; }
-    const version = ++revision;
     const root = document.getElementById(projection ? "projection-report" : "cash-report");
     const form = root.querySelector("form") || mount(root, projection, reload);
+    const output = root.querySelector(".report-output");
+    if (background && output.getAttribute("aria-busy") === "true") return;
+    const version = ++revision;
     try {
         const filter = readFilter(form, projection);
         const selection = JSON.stringify(filter);
         if (displayed.get(root)?.selection !== selection) destroy(root);
-        const report = await api.financial.report(groupId, filter);
+        const report = await whileUpdating(output, projection ? "Atualizando projeção…" : "Atualizando indicadores financeiros…",
+            api.financial.report(groupId, filter));
         if (version !== revision || !current()) return;
         const result = JSON.stringify(report);
         if (displayed.get(root)?.result === result) return;
@@ -240,7 +258,10 @@ export async function loadReport(groupId, projection, reload, current) {
         draw(root, reportModel(report, filter));
         displayed.set(root, { selection, result });
     } catch (error) {
-        if (version === revision && current()) destroy(root);
-        throw error;
+        if (version === revision && current()) {
+            stopRegionLoad(output);
+            destroy(root);
+            showLoadError(output, "Não foi possível atualizar o relatório.", error, reload);
+        }
     }
 }

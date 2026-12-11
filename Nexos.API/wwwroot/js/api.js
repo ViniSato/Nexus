@@ -4,7 +4,11 @@ const EXPIRATION_KEY = "nexos.access-token-expires-at";
 let accessToken = null;
 const ledgerUpdates = typeof BroadcastChannel === "function" ? new BroadcastChannel("nexos.financial-updates") : null;
 const notifyLedgerChange = () => window.dispatchEvent(new Event("nexos:financial-change"));
-if (ledgerUpdates) ledgerUpdates.onmessage = notifyLedgerChange;
+const notifyEventsChange = () => window.dispatchEvent(new Event("nexos:events-change"));
+if (ledgerUpdates) ledgerUpdates.onmessage = event => {
+    if (event.data === "events") notifyEventsChange();
+    else if (event.data === "changed") notifyLedgerChange();
+};
 
 export function restoreSession() {
     const storedToken = sessionStorage.getItem(ACCESS_TOKEN_KEY);
@@ -69,6 +73,9 @@ async function request(path, { method = "GET", body, anonymous = false } = {}) {
     if (method !== "GET" && /^\/api\/(?:expenses|incomes|recurring-expenses|groups\/[^/]+\/(?:categories|financial-settings))(?:\/|$)/.test(path)) {
         notifyLedgerChange();
         ledgerUpdates?.postMessage("changed");
+    } else if (method !== "GET" && /^\/api\/events(?:\/|$)/.test(path)) {
+        notifyEventsChange();
+        ledgerUpdates?.postMessage("events");
     }
     return responseBody;
 }

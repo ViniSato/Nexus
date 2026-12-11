@@ -1,3 +1,5 @@
+import { loadScript } from "./script-loader.js";
+
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 export function formatCell(sheet, value, index) {
@@ -31,25 +33,6 @@ export function reportTable(sheet, limit = sheet.rows.length) {
         empty.textContent = "Nenhum lançamento para estes filtros.";
     }
     return table;
-}
-
-const scripts = new Map();
-function loadScript(path, integrity) {
-    if (!scripts.has(path)) scripts.set(path, new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = `https://cdn.jsdelivr.net/npm/${path}`;
-        script.integrity = integrity;
-        script.crossOrigin = "anonymous";
-        script.referrerPolicy = "no-referrer";
-        script.onload = resolve;
-        script.onerror = () => {
-            scripts.delete(path);
-            script.remove();
-            reject(new Error("Não foi possível carregar o exportador. Verifique a conexão e tente novamente."));
-        };
-        document.head.append(script);
-    }));
-    return scripts.get(path);
 }
 
 export async function downloadPdf(model, images) {

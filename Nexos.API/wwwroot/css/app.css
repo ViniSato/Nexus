@@ -399,20 +399,56 @@ body {
     border-radius: 50%;
 }
 
-/* Preserve the layout for charts while the incoming view is being prepared. */
-.view-opening {
-    visibility: hidden;
+.region-updating {
+    position: relative;
+}
+
+.region-progress {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 0.25rem;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: var(--nexos-accent);
+    font-size: 0;
+    pointer-events: none;
+}
+
+.region-progress:only-child {
+    position: relative;
+    display: block;
+    height: auto;
+    padding: 1rem;
+    background: var(--nexos-page);
+    color: var(--nexos-primary-dark);
+    font-size: 0.9rem;
+}
+
+.region-progress::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: 0.25rem;
+    background: linear-gradient(90deg, var(--nexos-accent) 20%, var(--nexos-primary) 50%, var(--nexos-accent) 80%);
+    background-size: 200% 100%;
+    content: "";
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .region-progress::after { animation: region-sweep 1.2s linear infinite; }
+    .region-updating .metric-card, .region-updating .report-graphs .surface, .region-updating > article {
+        animation: region-tint 1.2s ease-in-out infinite alternate;
+    }
     .loading-notice::before { animation: loader-spin 750ms linear infinite; }
-    .content > section[data-page]:not([hidden]):not(.view-opening),
+    .content > section[data-page]:not([hidden]),
     .auth-card > section:not([hidden]),
     .realization-dialog[open] .realization-dialog-content {
         animation: view-reveal 160ms ease-out;
     }
 }
 
+@keyframes region-sweep { to { background-position: -200% 0; } }
+@keyframes region-tint { from { background-color: white; } to { background-color: var(--nexos-page); } }
 @keyframes loader-spin { to { transform: rotate(1turn); } }
 @keyframes view-reveal {
     from { opacity: 0; transform: translateY(3px); }
