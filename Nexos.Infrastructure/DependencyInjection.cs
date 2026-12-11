@@ -50,6 +50,7 @@ public static class DependencyInjection
                 options.User.RequireUniqueEmail = true;
                 options.Password.RequiredLength = 8;
             })
+            .AddErrorDescriber<RegistrationErrorDescriber>()
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<NexosDbContext>();
 

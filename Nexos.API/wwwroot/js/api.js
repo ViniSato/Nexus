@@ -47,6 +47,10 @@ async function request(path, { method = "GET", body, anonymous = false } = {}) {
 
     const requestToken = accessToken;
     const response = await fetch(path, options);
+    if (response.status === 401 && !anonymous && requestToken && accessToken === requestToken) {
+        clearSession();
+        window.dispatchEvent(new Event("nexos:session-expired"));
+    }
     const responseText = response.status === 204 ? "" : await response.text();
     let responseBody = null;
 
@@ -59,11 +63,6 @@ async function request(path, { method = "GET", body, anonymous = false } = {}) {
     }
 
     if (!response.ok) {
-        if (response.status === 401 && !anonymous && requestToken && accessToken === requestToken) {
-            clearSession();
-            window.dispatchEvent(new Event("nexos:session-expired"));
-        }
-
         throw new Error(getErrorMessage(responseBody, response.status));
     }
 

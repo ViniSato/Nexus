@@ -32,7 +32,10 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
                 });
             }
 
-            return BadRequest(new ValidationProblemDetails(ToValidationErrors(result.Errors)));
+            return BadRequest(new ValidationProblemDetails(ToValidationErrors(result.Errors))
+            {
+                Title = "Confira os dados do cadastro."
+            });
         }
 
         return CreatedAtAction(nameof(Me), value: result.Value);
@@ -84,8 +87,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         return errors
             .GroupBy(error => error.Code switch
             {
-                "InvalidEmail" or "DuplicateEmail" or "DuplicateUserName" => "email",
-                "InvalidUserName" => "name",
+                "InvalidEmail" or "InvalidUserName" or "DuplicateEmail" or "DuplicateUserName" => "email",
                 _ when error.Code.StartsWith("Password", StringComparison.Ordinal) => "password",
                 _ => "general"
             })

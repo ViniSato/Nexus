@@ -56,6 +56,12 @@ dotnet run --project Nexos.API
 
 Abra a URL HTTP/HTTPS exibida pelo `dotnet run`. Em ambiente `Development`, o Swagger fica disponível em `/swagger`. Os testes usam SQLite em memória e não precisam de um PostgreSQL externo.
 
+### Cadastro e primeiro acesso
+
+- Use nome, e-mail válido e uma senha de 8 a 128 caracteres, incluindo maiúscula (A–Z), minúscula (a–z), número e símbolo. Um `400` no cadastro indica dados recusados; os detalhes ficam em `errors` na resposta da API. Não compartilhe o corpo da requisição: ele contém a senha.
+- Com uma sessão válida, a interface consulta o perfil e os grupos. Uma lista vazia é normal para contas novas: a próxima tela permite criar um grupo ou entrar por convite. Se o carregamento falhar, use **Tentar carregar novamente**, sem cadastrar a conta outra vez.
+- Se o login retorna `200` mas `GET /api/groups` retorna `500`, verifique o log da API e se a migration da versão publicada foi aplicada **na mesma branch do banco usada pela aplicação**. O health check testa a conexão, não a versão do schema. Para aplicar migrations, siga a seção **Aplicar migrations** acima; não é necessário apagar o banco nem redefinir senhas.
+
 Para build e testes:
 
 ```powershell

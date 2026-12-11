@@ -26,7 +26,7 @@
         </div>
 
         <section class="auth-card" aria-label="Acesso ao Nexos">
-            <div class="auth-tabs" role="tablist" aria-label="Acesso">
+            <div class="auth-tabs" id="auth-tabs" role="tablist" aria-label="Acesso">
                 <button id="login-tab" type="button" role="tab" aria-selected="true">
                     Entrar
                 </button>
@@ -73,13 +73,21 @@
                         <label class="form-label" for="register-password">Senha</label>
                         <input class="form-control" id="register-password" name="password"
                                type="password" autocomplete="new-password" minlength="8"
-                               maxlength="128" required>
-                        <div class="form-text">Use ao menos 8 caracteres.</div>
+                               maxlength="128" pattern="(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).*"
+                               aria-describedby="register-password-help" required>
+                        <div class="form-text" id="register-password-help">Use de 8 a 128 caracteres, com pelo menos uma letra maiúscula (A–Z), uma minúscula (a–z), um número e um símbolo.</div>
                     </div>
                     <button class="btn btn-primary btn-lg" id="register-button" type="submit">
                         Criar conta
                     </button>
                 </form>
+            </section>
+            <section id="session-view" aria-labelledby="session-heading" hidden>
+                <h1 class="h3 mb-2" id="session-heading">Acesso à conta</h1>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-primary" type="button" id="session-retry" hidden>Tentar carregar novamente</button>
+                    <button class="btn btn-outline-secondary" type="button" id="session-logout">Sair da conta</button>
+                </div>
             </section>
             <div id="auth-status" class="mt-3" role="status" aria-live="polite"></div>
         </section>

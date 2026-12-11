@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Nexos.Application.Authentication;
@@ -64,6 +65,19 @@ public sealed class AuthenticationEndpointTests(NexosApiFactory factory)
     }
 
     [Fact]
+    public async Task Register_MissingUppercaseExplainsRuleAndAllowsCorrectedRegistration()
+    {
+        string email = NewEmail();
+        using var rejected = await _client.PostAsJsonAsync("/api/auth/register",
+            new RegisterRequest { Name = "Alex", Email = email, Password = "example-test-41!" });
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        JsonElement body = await rejected.Content.ReadFromJsonAsync<JsonElement>();
+        var error = Assert.Single(body.GetProperty("errors").GetProperty("password").EnumerateArray());
+        Assert.Contains("maiúscula", error.GetString());
+        await RegisterAsync(email);
+    }
+
+    [Fact]
     public async Task Login_ReturnsJwtThatGrantsAccessToCurrentUser()
     {
         string email = NewEmail();
@@ -91,6 +105,12 @@ public sealed class AuthenticationEndpointTests(NexosApiFactory factory)
         Assert.NotNull(user);
         Assert.Equal(email, user.Email);
         Assert.Equal("Alex Example", user.Name);
+
+        using HttpRequestMessage groups = new(HttpMethod.Get, "/api/groups");
+        groups.Headers.Authorization = request.Headers.Authorization;
+        using var groupList = await _client.SendAsync(groups);
+        Assert.Equal(HttpStatusCode.OK, groupList.StatusCode);
+        Assert.Empty((await groupList.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
     }
 
     [Fact]

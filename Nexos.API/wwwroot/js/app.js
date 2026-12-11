@@ -66,6 +66,15 @@ byId("login-tab").addEventListener("click", () => selectAuthView("login"));
 byId("register-tab").addEventListener("click", () => selectAuthView("register"));
 byId("login-form").addEventListener("submit", handleLogin);
 byId("register-form").addEventListener("submit", handleRegistration);
+byId("register-password").addEventListener("invalid", event => {
+    const field = event.currentTarget;
+    if (field.validity.patternMismatch || field.validity.tooShort) {
+        field.setCustomValidity(byId("register-password-help").textContent);
+    }
+});
+byId("register-password").addEventListener("input", event => event.currentTarget.setCustomValidity(""));
+byId("session-retry").addEventListener("click", () => openSession());
+byId("session-logout").addEventListener("click", signOut);
 byId("logout-button").addEventListener("click", signOut);
 byId("menu-button").addEventListener("click", toggleSidebar);
 byId("realization-close").addEventListener("click", () => realizationDialog.close());
@@ -117,19 +126,14 @@ async function initializeApplication() {
         return;
     }
 
-    try {
-        state.user = await api.auth.me();
-        await enterApplication();
-    } catch (error) {
-        clearSession();
-        selectAuthView("login");
-        setStatus(authStatus, error.message, "danger");
-    }
+    await openSession();
 }
 
 function selectAuthView(view) {
     const showRegister = view === "register";
-    byId("login-view").hidden = showRegister;
+    byId("auth-tabs").hidden = view === "session";
+    byId("session-view").hidden = view !== "session";
+    byId("login-view").hidden = view !== "login";
     byId("register-view").hidden = !showRegister;
     byId("login-tab").setAttribute("aria-selected", String(!showRegister));
     byId("register-tab").setAttribute("aria-selected", String(showRegister));
@@ -140,6 +144,7 @@ async function handleLogin(event) {
     event.preventDefault();
     const form = event.currentTarget;
     setFormBusy(form, true);
+    byId("auth-tabs").inert = true;
     setStatus(authStatus, "Entrando...", "info");
 
     try {
@@ -147,20 +152,22 @@ async function handleLogin(event) {
             email: byId("login-email").value.trim(),
             password: byId("login-password").value
         });
-        state.user = await api.auth.me();
         byId("login-password").value = "";
-        await enterApplication();
     } catch (error) {
         setStatus(authStatus, error.message, "danger");
+        return;
     } finally {
         setFormBusy(form, false);
+        byId("auth-tabs").inert = false;
     }
+    await openSession();
 }
 
 async function handleRegistration(event) {
     event.preventDefault();
     const form = event.currentTarget;
     setFormBusy(form, true);
+    byId("auth-tabs").inert = true;
     setStatus(authStatus, "Criando sua conta...", "info");
 
     const credentials = {
@@ -169,24 +176,51 @@ async function handleRegistration(event) {
         password: byId("register-password").value
     };
 
+    let created = false;
     try {
         await api.auth.register(credentials);
+        created = true;
+        byId("register-password").value = "";
         await api.auth.login({
             email: credentials.email,
             password: credentials.password
         });
-        byId("register-password").value = "";
-        state.user = await api.auth.me();
-        await enterApplication();
     } catch (error) {
-        setStatus(authStatus, error.message, "danger");
+        if (created) {
+            selectAuthView("login");
+            byId("login-email").value = credentials.email;
+            setStatus(authStatus, `Sua conta foi criada. A entrada automática falhou: ${error.message} Entre com seu e-mail e senha.`, "warning");
+        } else {
+            setStatus(authStatus, error.message, "danger");
+        }
+        return;
     } finally {
         setFormBusy(form, false);
+        byId("auth-tabs").inert = false;
     }
+    await openSession(true);
 }
 
-async function enterApplication() {
-    if (!await loadGroups()) return;
+async function openSession(created = false) {
+    const version = viewVersion;
+    selectAuthView("session");
+    byId("session-retry").hidden = true;
+    const prefix = created ? "Conta criada. " : "";
+    let step = "seu perfil";
+    setStatus(authStatus, `${prefix}Carregando sua conta...`, "info");
+    try {
+        const user = await api.auth.me();
+        if (version !== viewVersion) return;
+        state.user = user;
+        step = "seus grupos";
+        if (!await loadGroups()) return;
+    } catch (error) {
+        // A 401 or an explicit logout already reset the session and selected the login form.
+        if (version !== viewVersion) return;
+        setStatus(authStatus, `${prefix}Não foi possível carregar ${step}. ${error.message} Você pode tentar novamente sem refazer o login.`, "danger");
+        byId("session-retry").hidden = false;
+        return;
+    }
     authShell.hidden = true;
     appShell.hidden = false;
     byId("signed-in-user").textContent = state.user.name;
