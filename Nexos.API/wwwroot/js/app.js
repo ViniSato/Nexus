@@ -27,7 +27,6 @@ const pageTitles = {
     dashboard: "Dashboard",
     expenses: "Despesas",
     incomes: "Receitas",
-    "recurring-expenses": "Despesas recorrentes",
     projection: "Projeção financeira",
     events: "Agenda",
     categories: "Categorias",
@@ -62,9 +61,8 @@ let loadingSection = null;
 let progressTimer;
 
 const entryTypes = {
-    expense: { list: "expenses", body: "expenses-rows", columns: 7, render: renderExpensesTable, reset: resetExpenseForm },
-    income: { list: "incomes", body: "incomes-rows", columns: 7, render: renderIncomesTable, reset: resetIncomeForm },
-    recurring: { list: "recurringExpenses", body: "recurring-rows", columns: 8, render: renderRecurringExpensesTable, reset: resetRecurringExpenseForm }
+    expense: { list: "expenses", body: "expenses-rows", columns: 8, render: renderExpensesTable, reset: resetExpenseForm },
+    income: { list: "incomes", body: "incomes-rows", columns: 7, render: renderIncomesTable, reset: resetIncomeForm }
 };
 
 byId("login-tab").addEventListener("click", () => selectAuthView("login"));
@@ -85,8 +83,12 @@ byId("menu-button").addEventListener("click", toggleSidebar);
 byId("realization-close").addEventListener("click", () => realizationDialog.close());
 byId("realization-form").addEventListener("submit", handleIncomeRealization);
 byId("expense-form").addEventListener("submit", handleExpenseSubmit);
+byId("expense-frequency").addEventListener("change", syncExpenseRecurrenceFields);
+byId("expense-date").addEventListener("input", updateExpenseDueDay);
+byId("expense-due-day").addEventListener("input", event => {
+    event.currentTarget.dataset.userSet = "true";
+});
 byId("income-form").addEventListener("submit", handleIncomeSubmit);
-byId("recurring-form").addEventListener("submit", handleRecurringExpenseSubmit);
 byId("event-form").addEventListener("submit", handleEventSubmit);
 byId("group-create-form").addEventListener("submit", handleGroupCreate);
 byId("group-join-form").addEventListener("submit", handleGroupJoin);
@@ -98,7 +100,6 @@ byId("members-refresh").addEventListener("click", () => refreshActivePage());
 byId("invite-button").addEventListener("click", handleInvitationCreate);
 byId("expense-cancel").addEventListener("click", resetExpenseForm);
 byId("income-cancel").addEventListener("click", resetIncomeForm);
-byId("recurring-cancel").addEventListener("click", resetRecurringExpenseForm);
 byId("event-cancel").addEventListener("click", resetEventForm);
 activeGroupSelect.addEventListener("change", handleGroupSelection);
 
@@ -392,7 +393,6 @@ async function refreshActivePage({ entering = false, background = false } = {}) 
             dashboard: () => Promise.all([refreshReport(background), loadUpcomingEvents(background)]),
             expenses: loadExpensesPage,
             incomes: loadIncomesPage,
-            "recurring-expenses": loadRecurringExpensesPage,
             projection: () => refreshReport(background),
             events: loadEventsPage,
             categories: loadCategoriesPage,
@@ -463,6 +463,7 @@ async function loadEntryPage(prefix) {
             populateRecurringExpenseOptions();
         }
         entry.render();
+        if (prefix === "expense") renderRecurringExpensesTable();
         setControlsDisabled(form, false);
         if (byId(`${prefix}-category`).options.length === 1) {
             byId(`${prefix}-submit`).disabled = true;
@@ -505,6 +506,33 @@ async function handleExpenseSubmit(event) {
     event.preventDefault();
     const id = state.editingExpenseId;
     const choices = readEntryChoices("expense");
+    const frequency = byId("expense-frequency").value;
+    const isRecurring = Boolean(state.editingRecurringExpenseId || frequency);
+
+    if (isRecurring) {
+        const recurringBody = {
+            description: byId("expense-description").value.trim(),
+            amount: Number(byId("expense-amount").value),
+            ...choices,
+            dueDay: Number(byId("expense-due-day").value),
+            startDate: byId("expense-date").value,
+            recurrencePeriod: frequency || state.recurringExpenses.find(
+                item => item.id === state.editingRecurringExpenseId)?.recurrencePeriod,
+            isActive: state.editingRecurringExpenseId
+                ? byId("expense-recurring-active").checked
+                : true
+        };
+
+        await updatePageData(() => state.editingRecurringExpenseId
+            ? api.recurringExpenses.update(state.editingRecurringExpenseId, recurringBody)
+            : api.recurringExpenses.create({
+                ...recurringBody,
+                groupId: state.selectedGroupId
+            }),
+        loadExpensesPage, "Despesa recorrente salva.");
+        return;
+    }
+
     const body = {
         description: byId("expense-description").value.trim(),
         amount: Number(byId("expense-amount").value),
@@ -543,7 +571,7 @@ function renderExpensesTable() {
     const body = byId("expenses-rows");
     body.replaceChildren();
     if (state.expenses.length === 0) {
-        appendEmptyRow(body, 7, "Nenhuma despesa cadastrada para este grupo.");
+        appendEmptyRow(body, 8, "Nenhuma despesa cadastrada para este grupo.");
         return;
     }
 
@@ -553,6 +581,11 @@ function renderExpensesTable() {
         const row = document.createElement("tr");
         appendCell(row, formatDate(expense.date));
         appendClassifiedCells(row, expense, "Despesa", "danger");
+        const recurringExpense = state.recurringExpenses.find(
+            item => item.id === expense.recurringExpenseId);
+        appendCell(row, recurringExpense
+            ? formatRecurrence(recurringExpense.recurrencePeriod)
+            : expense.recurringExpenseId ? "Vinculada" : "Única");
         appendCell(row, currency.format(expense.amount), "text-nowrap");
         appendCell(row, expense.paidDate
             ? `Paga em ${formatDate(expense.paidDate)}`
@@ -570,6 +603,7 @@ function renderExpensesTable() {
 
 function editExpense(expense) {
     state.editingExpenseId = expense.id;
+    state.editingRecurringExpenseId = null;
     byId("expense-form-title").textContent = "Editar despesa";
     byId("expense-description").value = expense.description;
     byId("expense-amount").value = expense.amount;
@@ -577,7 +611,9 @@ function editExpense(expense) {
     byId("expense-date").value = expense.date;
     byId("expense-paid-date").value = expense.paidDate || "";
     byId("expense-recurring").value = expense.recurringExpenseId || "";
-    byId("expense-submit").textContent = "Salvar alterações";
+    byId("expense-frequency").value = "";
+    syncExpenseRecurrenceFields();
+    byId("expense-frequency").disabled = true;
     byId("expense-cancel").hidden = false;
 }
 
@@ -590,13 +626,64 @@ async function deleteExpense(expense) {
 }
 
 function resetExpenseForm() {
-    byId("expense-form").reset();
     state.editingExpenseId = null;
+    state.editingRecurringExpenseId = null;
+    byId("expense-frequency").disabled = false;
+    byId("expense-frequency").options[0].disabled = false;
+    byId("expense-form").reset();
+    byId("expense-frequency").value = "";
     byId("expense-date").value = todayUtc();
     byId("expense-paid-date").max = todayUtc();
-    byId("expense-form-title").textContent = "Nova despesa";
-    byId("expense-submit").textContent = "Salvar despesa";
+    delete byId("expense-due-day").dataset.userSet;
+    byId("expense-due-day").value = byId("expense-date").value.slice(-2);
+    byId("expense-recurring-active").checked = true;
     byId("expense-cancel").hidden = true;
+    syncExpenseRecurrenceFields();
+}
+
+function updateExpenseDueDay() {
+    const dueDay = byId("expense-due-day");
+    const date = byId("expense-date").value;
+    if (!dueDay.dataset.userSet && date) {
+        dueDay.value = date.slice(-2);
+    }
+    syncExpenseRecurrenceFields();
+}
+
+function syncExpenseRecurrenceFields() {
+    const editingExpense = Boolean(state.editingExpenseId);
+    const editingRecurring = Boolean(state.editingRecurringExpenseId);
+    const isRecurring = editingRecurring || Boolean(byId("expense-frequency").value);
+    const paidDateField = byId("expense-paid-date");
+    const recurringLink = byId("expense-recurring");
+
+    byId("expense-frequency").disabled = editingExpense;
+    byId("expense-frequency").options[0].disabled = editingRecurring;
+    byId("expense-date-label").textContent = isRecurring ? "Data de início" : "Data da despesa";
+    byId("expense-due-day-field").hidden = !isRecurring;
+    byId("expense-due-day").required = isRecurring;
+    byId("expense-recurring-active-field").hidden = !editingRecurring;
+    byId("expense-paid-date-field").hidden = isRecurring;
+    paidDateField.disabled = isRecurring;
+    byId("expense-recurring-link-field").hidden = isRecurring;
+    recurringLink.disabled = isRecurring;
+    byId("expense-frequency-help").textContent = editingExpense
+        ? "A periodicidade de uma despesa já registrada não pode ser alterada."
+        : editingRecurring
+            ? "Esta regra é uma previsão. Registre cada despesa efetiva quando ocorrer e vincule-a a esta previsão."
+            : isRecurring
+                ? "Será criada somente uma previsão recorrente. Registre cada despesa efetiva quando ocorrer e vincule-a a esta previsão."
+            : "Uma despesa única é registrada no histórico. Ao escolher uma frequência, será criada apenas uma previsão recorrente.";
+    byId("expense-form-title").textContent = editingRecurring
+        ? "Editar despesa recorrente"
+        : editingExpense
+            ? "Editar despesa"
+            : isRecurring ? "Nova despesa recorrente" : "Nova despesa";
+    byId("expense-submit").textContent = editingRecurring
+        ? "Salvar recorrência"
+        : editingExpense
+            ? "Salvar alterações"
+            : isRecurring ? "Salvar previsão recorrente" : "Salvar despesa";
 }
 
 function loadIncomesPage() {
@@ -784,28 +871,6 @@ async function handleIncomeRealization(event) {
     }
 }
 
-function loadRecurringExpensesPage() {
-    return loadEntryPage("recurring");
-}
-
-async function handleRecurringExpenseSubmit(event) {
-    event.preventDefault();
-    const id = state.editingRecurringExpenseId;
-    const body = {
-        description: byId("recurring-description").value.trim(),
-        amount: Number(byId("recurring-amount").value),
-        ...readEntryChoices("recurring"),
-        dueDay: Number(byId("recurring-due-day").value),
-        startDate: byId("recurring-start-date").value,
-        recurrencePeriod: byId("recurring-period").value,
-        isActive: byId("recurring-active").checked
-    };
-
-    await updatePageData(() => id ? api.recurringExpenses.update(id, body)
-        : api.recurringExpenses.create({ ...body, groupId: state.selectedGroupId }),
-    loadRecurringExpensesPage, "Despesa recorrente salva.");
-}
-
 function renderRecurringExpensesTable() {
     const body = byId("recurring-rows");
     body.replaceChildren();
@@ -835,17 +900,19 @@ function renderRecurringExpensesTable() {
 }
 
 function editRecurringExpense(expense) {
+    state.editingExpenseId = null;
     state.editingRecurringExpenseId = expense.id;
-    byId("recurring-form-title").textContent = "Editar recorrência";
-    byId("recurring-description").value = expense.description;
-    byId("recurring-amount").value = expense.amount;
-    selectEntryChoices("recurring", expense);
-    byId("recurring-due-day").value = expense.dueDay;
-    byId("recurring-start-date").value = expense.startDate;
-    byId("recurring-period").value = expense.recurrencePeriod;
-    byId("recurring-active").checked = expense.isActive;
-    byId("recurring-submit").textContent = "Salvar alterações";
-    byId("recurring-cancel").hidden = false;
+    byId("expense-description").value = expense.description;
+    byId("expense-amount").value = expense.amount;
+    selectEntryChoices("expense", expense);
+    byId("expense-date").value = expense.startDate;
+    byId("expense-frequency").value = expense.recurrencePeriod;
+    byId("expense-due-day").value = expense.dueDay;
+    byId("expense-due-day").dataset.userSet = "true";
+    byId("expense-recurring-active").checked = expense.isActive;
+    syncExpenseRecurrenceFields();
+    byId("expense-cancel").hidden = false;
+    byId("expense-form").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function deleteRecurringExpense(expense) {
@@ -853,16 +920,7 @@ async function deleteRecurringExpense(expense) {
         return;
     }
 
-    await updatePageData(() => api.recurringExpenses.delete(expense.id), loadRecurringExpensesPage, "Despesa recorrente excluída.");
-}
-
-function resetRecurringExpenseForm() {
-    byId("recurring-form").reset();
-    state.editingRecurringExpenseId = null;
-    byId("recurring-start-date").value = todayUtc();
-    byId("recurring-form-title").textContent = "Nova recorrência";
-    byId("recurring-submit").textContent = "Salvar recorrência";
-    byId("recurring-cancel").hidden = true;
+    await updatePageData(() => api.recurringExpenses.delete(expense.id), loadExpensesPage, "Despesa recorrente excluída.");
 }
 
 async function loadEventsPage() {
@@ -1299,6 +1357,8 @@ function clearEntryData() {
         byId(entry.body).replaceChildren();
     }
     byId("expense-recurring").replaceChildren(createOption("", "Nenhuma"));
+    state.recurringExpenses = [];
+    byId("recurring-rows").replaceChildren();
     resetCategoryForm();
     setControlsDisabled(byId("category-form"), true);
     byId("category-rows").replaceChildren();

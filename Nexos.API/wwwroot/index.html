@@ -102,7 +102,6 @@
                 <button type="button" data-page="dashboard" aria-current="page">Dashboard</button>
                 <button type="button" data-page="expenses">Despesas</button>
                 <button type="button" data-page="incomes">Receitas</button>
-                <button type="button" data-page="recurring-expenses">Despesas recorrentes</button>
                 <button type="button" data-page="projection">Projeção financeira</button>
                 <button type="button" data-page="events">Agenda</button>
                 <button type="button" data-page="members">Membros</button>
@@ -174,14 +173,35 @@
                                     <div><label class="form-label" for="expense-owner">Responsabilidade</label>
                                         <select class="form-select" id="expense-owner"></select>
                                         <div class="form-text">Uma despesa compartilhada conta uma vez no total do grupo.</div></div>
-                                    <div><label class="form-label" for="expense-date">Data da despesa</label>
+                                    <div><label class="form-label" id="expense-date-label" for="expense-date">Data da despesa</label>
                                         <input class="form-control" id="expense-date" type="date" required></div>
-                                    <div><label class="form-label" for="expense-paid-date">Data do pagamento</label>
+                                    <div><label class="form-label" for="expense-frequency">Recorrência</label>
+                                        <select class="form-select" id="expense-frequency">
+                                            <option value="">Única</option>
+                                            <option value="Monthly">Mensal</option>
+                                            <option value="Quarterly">Trimestral</option>
+                                            <option value="Yearly">Anual</option>
+                                        </select>
+                                        <div class="form-text" id="expense-frequency-help">Uma despesa única é registrada no histórico. Ao escolher uma frequência, será criada apenas uma previsão recorrente; registre e vincule cada pagamento quando ele ocorrer.</div>
+                                    </div>
+                                    <div id="expense-due-day-field" hidden>
+                                        <label class="form-label" for="expense-due-day">Dia de vencimento</label>
+                                        <input class="form-control" id="expense-due-day" type="number" min="1" max="31">
+                                    </div>
+                                    <div class="form-check" id="expense-recurring-active-field" hidden>
+                                        <input class="form-check-input" id="expense-recurring-active" type="checkbox" checked>
+                                        <label class="form-check-label" for="expense-recurring-active">Previsão recorrente ativa</label>
+                                    </div>
+                                    <div id="expense-paid-date-field">
+                                        <label class="form-label" for="expense-paid-date">Data do pagamento</label>
                                         <input class="form-control" id="expense-paid-date" type="date"></div>
-                                    <div><label class="form-label" for="expense-recurring">Recorrência vinculada</label>
+                                    <div id="expense-recurring-link-field">
+                                        <label class="form-label" for="expense-recurring">Vincular a uma previsão recorrente</label>
                                         <select class="form-select" id="expense-recurring">
                                             <option value="">Nenhuma</option>
-                                        </select></div>
+                                        </select>
+                                        <div class="form-text">Vincule a previsão correspondente para não contar a mesma ocorrência duas vezes na projeção.</div>
+                                    </div>
                                     <button class="btn btn-primary" id="expense-submit" type="submit">Salvar despesa</button>
                                     <button class="btn btn-outline-secondary" id="expense-cancel" type="button" hidden>Cancelar edição</button>
                                 </form>
@@ -191,8 +211,17 @@
                             <section class="surface">
                                 <div class="table-responsive">
                                     <table class="table align-middle">
-                                        <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Responsabilidade</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
+                                        <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Responsabilidade</th><th>Recorrência</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
                                         <tbody id="expenses-rows"></tbody>
+                                    </table>
+                                </div>
+                            </section>
+                            <section class="surface mt-4">
+                                <h2 class="h5 mb-3">Despesas recorrentes</h2>
+                                <div class="table-responsive">
+                                    <table class="table align-middle">
+                                        <thead><tr><th>Descrição</th><th>Categoria</th><th>Responsabilidade</th><th>Vencimento</th><th>Frequência</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
+                                        <tbody id="recurring-rows"></tbody>
                                     </table>
                                 </div>
                             </section>
@@ -238,58 +267,6 @@
                                     <table class="table align-middle">
                                         <thead><tr><th>Data prevista</th><th>Descrição</th><th>Categoria</th><th>Responsabilidade</th><th>Recorrência</th><th>Valor</th><th>Ações</th></tr></thead>
                                         <tbody id="incomes-rows"></tbody>
-                                    </table>
-                                </div>
-                            </section>
-                        </div>
-                    </div>
-                </section>
-
-                <section data-page="recurring-expenses" hidden>
-                    <div class="page-heading">
-                        <div><h1>Despesas recorrentes</h1><p>Configure as despesas previstas e sua frequência.</p></div>
-                    </div>
-                    <div class="row g-4">
-                        <div class="col-xl-4">
-                            <section class="surface">
-                                <h2 class="h5 mb-3" id="recurring-form-title">Nova recorrência</h2>
-                                <form id="recurring-form" class="vstack gap-3">
-                                    <div><label class="form-label" for="recurring-description">Descrição</label>
-                                        <input class="form-control" id="recurring-description" maxlength="500" required></div>
-                                    <div><label class="form-label" for="recurring-amount">Valor</label>
-                                        <input class="form-control" id="recurring-amount" type="number" min="0.01" step="0.01" required></div>
-                                    <div><label class="form-label" for="recurring-category">Categoria</label>
-                                        <select class="form-select" id="recurring-category" required></select></div>
-                                    <div><label class="form-label" for="recurring-owner">Responsabilidade</label>
-                                        <select class="form-select" id="recurring-owner"></select>
-                                        <div class="form-text">A previsão compartilhada conta uma vez por ocorrência no grupo.</div></div>
-                                    <div class="row g-2">
-                                        <div class="col-5"><label class="form-label" for="recurring-due-day">Dia de vencimento</label>
-                                            <input class="form-control" id="recurring-due-day" type="number" min="1" max="31" required></div>
-                                        <div class="col-7"><label class="form-label" for="recurring-start-date">Início</label>
-                                            <input class="form-control" id="recurring-start-date" type="date" required></div>
-                                    </div>
-                                    <div><label class="form-label" for="recurring-period">Frequência</label>
-                                        <select class="form-select" id="recurring-period" required>
-                                            <option value="Monthly">Mensal</option>
-                                            <option value="Quarterly">Trimestral</option>
-                                            <option value="Yearly">Anual</option>
-                                        </select></div>
-                                    <div class="form-check">
-                                        <input class="form-check-input" id="recurring-active" type="checkbox" checked>
-                                        <label class="form-check-label" for="recurring-active">Ativa</label>
-                                    </div>
-                                    <button class="btn btn-primary" id="recurring-submit" type="submit">Salvar recorrência</button>
-                                    <button class="btn btn-outline-secondary" id="recurring-cancel" type="button" hidden>Cancelar edição</button>
-                                </form>
-                            </section>
-                        </div>
-                        <div class="col-xl-8">
-                            <section class="surface">
-                                <div class="table-responsive">
-                                    <table class="table align-middle">
-                                        <thead><tr><th>Descrição</th><th>Categoria</th><th>Responsabilidade</th><th>Vencimento</th><th>Frequência</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
-                                        <tbody id="recurring-rows"></tbody>
                                     </table>
                                 </div>
                             </section>
